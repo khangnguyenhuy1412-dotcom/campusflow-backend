@@ -82,7 +82,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
 | Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
-| Cần tìm | `GET /api/wanted-posts` · `/{id}` · `POST /api/wanted-posts` · `PUT /{id}` · `POST /{id}/close` · `GET /{id}/matches` · `GET /api/users/me/wanted-posts` | Công khai (ghi: đã xác thực email) |
+| Cần tìm | `GET /api/wanted-posts` · `/{id}` · `POST /api/wanted-posts` · `PUT /{id}` · `POST /{id}/close` · `POST /{id}/images` (tối đa 3 ảnh) · `DELETE /{id}/images/{imageId}` · `GET /{id}/matches` · `GET /api/users/me/wanted-posts` | Công khai (ghi: đã xác thực email) |
 | Giao nhận QR | `POST /api/exchange-requests/{id}/handover-code` (người cho) · `POST /{id}/confirm-handover` (người nhận) | Người tham gia giao dịch |
 | Đánh giá | `POST /api/exchange-requests/{id}/reviews` · `PUT /api/reviews/{id}/reply` (người bị đánh giá trả lời, 1 lần) | Người tham gia giao dịch |
 | Bình luận tin đăng | `GET/POST /api/items/{id}/comments` (trả lời bằng `parentId`, 1 tầng) · `DELETE /{commentId}` · `POST /api/moderation/comments/{id}/hide · restore` | Xem: công khai · Viết: đã xác thực email |
