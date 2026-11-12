@@ -6,6 +6,7 @@ import com.campusflow.wanted.entity.WantedPost;
 import com.campusflow.wanted.entity.WantedStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 public record WantedPostResponse(
         Long id,
@@ -18,6 +19,7 @@ public record WantedPostResponse(
         WantedStatus status,
         Instant expiresAt,
         UserSummaryResponse user,
+        List<WantedPostImageResponse> images,
         Instant createdAt) {
 
     public static WantedPostResponse from(WantedPost post) {
@@ -32,6 +34,7 @@ public record WantedPostResponse(
                 post.effectiveStatus(),
                 post.getExpiresAt(),
                 UserSummaryResponse.from(post.getUser()),
+                post.getImages().stream().map(WantedPostImageResponse::from).toList(),
                 post.getCreatedAt());
     }
 }

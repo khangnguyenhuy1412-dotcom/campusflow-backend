@@ -6,8 +6,10 @@ import com.campusflow.item.dto.ItemSummaryResponse;
 import com.campusflow.ratelimit.RateLimit;
 import com.campusflow.ratelimit.RateLimitPolicy;
 import com.campusflow.wanted.dto.CloseWantedPostRequest;
+import com.campusflow.wanted.dto.WantedPostImageResponse;
 import com.campusflow.wanted.dto.WantedPostRequest;
 import com.campusflow.wanted.dto.WantedPostResponse;
+import com.campusflow.wanted.service.WantedPostImageService;
 import com.campusflow.wanted.service.WantedPostService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,6 +17,8 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /** The board and single posts are public; writes need a verified email (SecurityConfig). */
 @Tag(name = "Wanted (Cần tìm)", description = "Post what you need; you are notified when a matching item is listed")
@@ -31,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class WantedPostController {
 
     private final WantedPostService wantedPostService;
+    private final WantedPostImageService wantedPostImageService;
 
     @Operation(summary = "Public board of open posts, newest first")
     @GetMapping("/api/wanted-posts")
@@ -68,6 +74,22 @@ public class WantedPostController {
     public WantedPostResponse close(@CurrentUserId Long userId, @PathVariable Long id,
             @Valid @RequestBody CloseWantedPostRequest request) {
         return wantedPostService.close(userId, id, request.fulfilled());
+    }
+
+    @Operation(summary = "Add up to 3 photos of what you are looking for (JPEG/PNG/WebP, max 5 MB each)")
+    @RateLimit(policy = RateLimitPolicy.UPLOAD, key = RateLimit.Key.USER)
+    @PostMapping(path = "/api/wanted-posts/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<WantedPostImageResponse> uploadImages(@CurrentUserId Long userId, @PathVariable Long id,
+            @RequestParam("files") List<MultipartFile> files) {
+        return wantedPostImageService.upload(userId, id, files);
+    }
+
+    @Operation(summary = "Delete a photo of your open post")
+    @DeleteMapping("/api/wanted-posts/{id}/images/{imageId}")
+    public List<WantedPostImageResponse> deleteImage(@CurrentUserId Long userId, @PathVariable Long id,
+            @PathVariable Long imageId) {
+        return wantedPostImageService.delete(userId, id, imageId);
     }
 
     @Operation(summary = "Listings that match your post right now (owner only)")
