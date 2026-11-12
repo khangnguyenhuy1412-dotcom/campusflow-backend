@@ -133,7 +133,8 @@ public class WantedPostService {
         post.setSameUniversityOnly(request.sameUniversityOnly());
     }
 
-    private WantedPost getOwnedOpenPost(Long userId, Long postId) {
+    /** The caller's own post, still open; used for every change to a post and its images. */
+    WantedPost getOwnedOpenPost(Long userId, Long postId) {
         WantedPost post = wantedPostRepository.findWithDetailsById(postId).orElseThrow(WantedPostService::notFound);
         if (!post.isOwnedBy(userId)) {
             throw ApiException.forbidden("You can only change your own posts");
