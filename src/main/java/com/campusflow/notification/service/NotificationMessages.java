@@ -38,11 +38,27 @@ public final class NotificationMessages {
                     "Yêu cầu mới cho " + itemTitle,
                     requester.getFullName() + " " + requestVerb(item) + " " + itemTitle + ".",
                     requester, item, request);
-            case ACCEPTED -> new NotificationDraft(requester, NotificationType.EXCHANGE_ACCEPTED,
-                    "Yêu cầu đã được chấp nhận",
-                    owner.getFullName() + " đã chấp nhận yêu cầu cho " + itemTitle
-                            + ". Mở yêu cầu để xem thông tin liên hệ và hẹn gặp.",
-                    owner, item, request);
+            case ACCEPTED -> request.isRequester(event.actorId())
+                    // The buyer accepted the seller's counter-offer
+                    ? new NotificationDraft(owner, NotificationType.EXCHANGE_ACCEPTED,
+                            "Người mua đồng ý giá của bạn",
+                            requester.getFullName() + " đồng ý mua " + itemTitle + " với giá " + vnd(request.getAgreedPrice())
+                                    + ". Mở giao dịch để hẹn gặp.",
+                            requester, item, request)
+                    : new NotificationDraft(requester, NotificationType.EXCHANGE_ACCEPTED,
+                            "Yêu cầu đã được chấp nhận",
+                            owner.getFullName() + " đã chấp nhận yêu cầu cho " + itemTitle
+                                    + (request.getOfferPrice() != null ? " với giá " + vnd(request.getAgreedPrice()) : "")
+                                    + ". Mở yêu cầu để xem thông tin liên hệ và hẹn gặp.",
+                            owner, item, request);
+            case COUNTER_OFFERED -> {
+                boolean byOwner = request.isOwner(event.actorId());
+                User actor = byOwner ? owner : requester;
+                yield new NotificationDraft(byOwner ? requester : owner, NotificationType.PRICE_COUNTER_OFFER,
+                        "Trả giá mới cho " + itemTitle,
+                        actor.getFullName() + " đề nghị giá " + vnd(request.getOfferPrice()) + ". Mở giao dịch để đồng ý hoặc trả giá lại.",
+                        actor, item, request);
+            }
             case REJECTED -> new NotificationDraft(requester, NotificationType.EXCHANGE_REJECTED,
                     "Yêu cầu bị từ chối",
                     owner.getFullName() + " đã từ chối yêu cầu của bạn cho " + itemTitle + ".",
@@ -81,6 +97,10 @@ public final class NotificationMessages {
                         actor, item, request);
             }
         };
+    }
+
+    private static String vnd(java.math.BigDecimal amount) {
+        return amount == null ? "" : java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }
 
     public static NotificationDraft forReview(Review review) {

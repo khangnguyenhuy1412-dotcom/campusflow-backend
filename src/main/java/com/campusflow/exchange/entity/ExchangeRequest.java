@@ -22,6 +22,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "exchange_requests")
@@ -52,6 +53,18 @@ public class ExchangeRequest {
 
     @Column(columnDefinition = "TEXT")
     private String message;
+
+    /** The price proposal currently on the table (SALE only); null when nobody negotiated. */
+    @Column(name = "offer_price", precision = 12, scale = 2)
+    private BigDecimal offerPrice;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "offer_by")
+    private OfferParty offerBy;
+
+    /** Fixed when the deal is accepted: the negotiated price, or the listing price without negotiation. */
+    @Column(name = "agreed_price", precision = 12, scale = 2)
+    private BigDecimal agreedPrice;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

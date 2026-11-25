@@ -5,6 +5,8 @@ import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.item.dto.ItemSummaryResponse;
 import com.campusflow.user.dto.UserSummaryResponse;
 import java.time.Instant;
+import com.campusflow.exchange.entity.OfferParty;
+import java.math.BigDecimal;
 
 /**
  * @param counterpartContact email/phone of the other party; null unless the request
@@ -20,6 +22,9 @@ public record ExchangeRequestResponse(
         UserSummaryResponse owner,
         ContactInfo counterpartContact,
         boolean handoverVerified,
+        BigDecimal offerPrice,
+        OfferParty offerBy,
+        BigDecimal agreedPrice,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -36,6 +41,9 @@ public record ExchangeRequestResponse(
                 UserSummaryResponse.from(request.getOwner()),
                 shareContact ? ContactInfo.from(request.counterpartOf(viewerId)) : null,
                 request.isHandoverVerified(),
+                request.getOfferPrice(),
+                request.getOfferBy(),
+                request.getAgreedPrice(),
                 request.getCreatedAt(),
                 request.getUpdatedAt());
     }

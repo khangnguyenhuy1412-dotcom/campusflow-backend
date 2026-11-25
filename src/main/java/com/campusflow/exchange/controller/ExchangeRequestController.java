@@ -23,6 +23,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.campusflow.exchange.dto.PriceOfferRequest;
+import com.campusflow.exchange.dto.PriceOfferResponse;
+import java.util.List;
 
 /** All endpoints need login; writes also need a verified student email (see SecurityConfig). */
 @Tag(name = "Exchange requests", description = "Request, accept, reject, cancel and complete exchanges")
@@ -75,6 +78,26 @@ public class ExchangeRequestController {
     @PostMapping("/{id}/reject")
     public ExchangeRequestResponse reject(@CurrentUserId Long userId, @PathVariable Long id) {
         return exchangeService.reject(userId, id);
+    }
+
+    @Operation(summary = "Propose a new price when it is your turn in a SALE negotiation (at most 10 proposals)")
+    @RateLimit(policy = RateLimitPolicy.CREATE_CONTENT, key = RateLimit.Key.USER)
+    @PostMapping("/{id}/counter-offer")
+    public ExchangeRequestResponse counterOffer(@CurrentUserId Long userId, @PathVariable Long id,
+            @Valid @RequestBody PriceOfferRequest request) {
+        return exchangeService.counterOffer(userId, id, request.amount());
+    }
+
+    @Operation(summary = "Buyer accepts the seller's counter-offer; the deal is accepted at that price")
+    @PostMapping("/{id}/accept-offer")
+    public ExchangeRequestResponse acceptCounterOffer(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.acceptCounterOffer(userId, id);
+    }
+
+    @Operation(summary = "Price proposals of a deal, oldest first")
+    @GetMapping("/{id}/offers")
+    public List<PriceOfferResponse> offers(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.priceHistory(userId, id);
     }
 
     @Operation(summary = "Cancel: requester (pending/accepted) or owner (accepted)")
