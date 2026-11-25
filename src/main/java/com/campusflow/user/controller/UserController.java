@@ -16,11 +16,14 @@ import com.campusflow.user.dto.PublicProfileResponse;
 import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
 import com.campusflow.user.dto.UserStatsResponse;
+import com.campusflow.user.dto.BadgeResponse;
+import com.campusflow.user.service.BadgeService;
 import com.campusflow.user.service.UserService;
 import com.campusflow.user.service.UserStatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -50,6 +53,7 @@ public class UserController {
     private final ItemService itemService;
     private final ReviewService reviewService;
     private final UserStatsService userStatsService;
+    private final BadgeService badgeService;
 
     @Operation(summary = "Your account")
     @GetMapping("/me")
@@ -98,6 +102,12 @@ public class UserController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         return itemService.listMine(userId, status, page, size);
+    }
+
+    @Operation(summary = "Reputation badges with progress (public); only QR-confirmed deals count")
+    @GetMapping("/{id}/badges")
+    public List<BadgeResponse> badges(@PathVariable Long id) {
+        return badgeService.badgesOf(id);
     }
 
     @Operation(summary = "Public profile (no email or phone)")
