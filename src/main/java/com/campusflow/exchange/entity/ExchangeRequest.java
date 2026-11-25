@@ -87,6 +87,10 @@ public class ExchangeRequest {
     @Column(name = "handover_verified", nullable = false)
     private boolean handoverVerified = false;
 
+    /** When the deal was completed; the complaint window starts here. */
+    @Column(name = "completed_at")
+    private java.time.Instant completedAt;
+
     /** Optimistic lock: e.g. an accept and a cancel at the same moment cannot both succeed. */
     @Version
     private Long version;

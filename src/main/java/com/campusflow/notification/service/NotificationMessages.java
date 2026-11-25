@@ -136,6 +136,41 @@ public final class NotificationMessages {
                 item.getOwner(), item, null);
     }
 
+    private static final java.util.Map<com.campusflow.dispute.entity.DisputeReason, String> DISPUTE_REASONS = java.util.Map.of(
+            com.campusflow.dispute.entity.DisputeReason.COUNTERFEIT, "hàng giả / hàng nhái",
+            com.campusflow.dispute.entity.DisputeReason.NOT_AS_DESCRIBED, "không đúng mô tả",
+            com.campusflow.dispute.entity.DisputeReason.DAMAGED, "hư hỏng",
+            com.campusflow.dispute.entity.DisputeReason.MISSING_PARTS, "thiếu phụ kiện",
+            com.campusflow.dispute.entity.DisputeReason.OTHER, "lý do khác");
+
+    public static NotificationDraft forDisputeOpened(com.campusflow.dispute.entity.Dispute dispute) {
+        ExchangeRequest request = dispute.getExchangeRequest();
+        return new NotificationDraft(request.getOwner(), NotificationType.DISPUTE_OPENED,
+                "Khiếu nại về " + quote(request.getItem().getTitle()),
+                request.getRequester().getFullName() + " khiếu nại: " + DISPUTE_REASONS.get(dispute.getReason())
+                        + ". Hãy trả lời và gửi video đóng gói / bàn giao để ban quản trị xem xét.",
+                request.getRequester(), request.getItem(), request);
+    }
+
+    public static NotificationDraft forDisputeResponded(com.campusflow.dispute.entity.Dispute dispute) {
+        ExchangeRequest request = dispute.getExchangeRequest();
+        return new NotificationDraft(request.getRequester(), NotificationType.DISPUTE_RESPONDED,
+                "Người bán đã phản hồi khiếu nại",
+                request.getOwner().getFullName() + " đã trả lời khiếu nại về " + quote(request.getItem().getTitle())
+                        + ". Ban quản trị sẽ xem bằng chứng của hai bên.",
+                request.getOwner(), request.getItem(), request);
+    }
+
+    public static NotificationDraft forDisputeResolved(com.campusflow.dispute.entity.Dispute dispute, User recipient) {
+        ExchangeRequest request = dispute.getExchangeRequest();
+        boolean buyerWon = dispute.getStatus() == com.campusflow.dispute.entity.DisputeStatus.RESOLVED_FOR_BUYER;
+        String outcome = buyerWon ? "Khiếu nại được chấp nhận (nghiêng về người mua)." : "Khiếu nại không được chấp nhận (nghiêng về người bán).";
+        return new NotificationDraft(recipient, NotificationType.DISPUTE_RESOLVED,
+                "Kết quả khiếu nại về " + quote(request.getItem().getTitle()),
+                outcome + (dispute.getResolutionNote() == null ? "" : " Ghi chú: " + truncate(dispute.getResolutionNote(), 250)),
+                null, request.getItem(), request);
+    }
+
     private static String vnd(java.math.BigDecimal amount) {
         return amount == null ? "" : java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }
