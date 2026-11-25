@@ -25,7 +25,9 @@ public enum NotificationType {
     /** Someone replied to the user's comment. */
     COMMENT_REPLIED(false),
     /** The user's listing was hidden automatically because it was not refreshed for a long time. */
-    ITEM_EXPIRED(true);
+    ITEM_EXPIRED(true),
+    /** The other side proposed a new price. */
+    PRICE_COUNTER_OFFER(false);
 
     private final boolean emailed;
 
