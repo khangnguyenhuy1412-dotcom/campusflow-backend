@@ -10,6 +10,9 @@ import com.campusflow.item.dto.ItemSort;
 import com.campusflow.item.dto.ItemSummaryResponse;
 import com.campusflow.item.service.ItemImageService;
 import com.campusflow.item.service.ItemLifecycleService;
+import com.campusflow.item.service.PricingService;
+import com.campusflow.item.dto.PriceSuggestionResponse;
+import com.campusflow.item.entity.ItemCondition;
 import com.campusflow.item.service.ItemService;
 import com.campusflow.ratelimit.RateLimit;
 import com.campusflow.ratelimit.RateLimitPolicy;
@@ -48,6 +51,7 @@ public class ItemController {
     private final ItemService itemService;
     private final ItemImageService itemImageService;
     private final ItemLifecycleService itemLifecycleService;
+    private final PricingService pricingService;
 
     @Operation(summary = "Search available items (public)")
     @GetMapping
@@ -59,6 +63,19 @@ public class ItemController {
             @RequestParam(defaultValue = "false") boolean sameUniversity,
             @CurrentUserId(required = false) Long userId) {
         return itemService.search(criteria, sort, page, size, userId, sameUniversity);
+    }
+
+    @Operation(summary = "Reference prices (median, middle half, min, max) for a SALE listing in a category; public")
+    @GetMapping("/price-suggestion")
+    public PriceSuggestionResponse priceSuggestion(@RequestParam Long categoryId,
+            @RequestParam(required = false) ItemCondition condition) {
+        return pricingService.suggest(categoryId, condition);
+    }
+
+    @Operation(summary = "Open listings similar to this one (same category, shared title words, close price)")
+    @GetMapping("/{id}/similar")
+    public List<ItemSummaryResponse> similar(@PathVariable Long id, @RequestParam(defaultValue = "6") int size) {
+        return pricingService.similar(id, size);
     }
 
     @Operation(summary = "Item details; hidden items only for their owner")
