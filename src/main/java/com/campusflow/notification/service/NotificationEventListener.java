@@ -67,7 +67,7 @@ public class NotificationEventListener {
     @EventListener
     public void onSupportMessage(SupportMessageSentEvent event) {
         if (event.fromStaff()) {
-            notificationService.create(NotificationMessages.forSupportReply(event.ticket(), event.userView().content()));
+            notificationService.create(NotificationMessages.forSupportReply(event.ticket(), event.userView().summary()));
         }
     }
 }

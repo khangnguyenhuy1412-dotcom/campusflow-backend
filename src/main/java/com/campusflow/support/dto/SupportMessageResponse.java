@@ -1,5 +1,6 @@
 package com.campusflow.support.dto;
 
+import com.campusflow.storage.AttachmentType;
 import com.campusflow.support.entity.SupportMessage;
 import java.time.Instant;
 
@@ -14,6 +15,8 @@ public record SupportMessageResponse(
         Long senderId,
         String senderName,
         String content,
+        String attachmentUrl,
+        AttachmentType attachmentType,
         Instant createdAt) {
 
     public static final String STAFF_DISPLAY_NAME = "Ban quản trị CampusFlow";
@@ -27,7 +30,14 @@ public record SupportMessageResponse(
                 staff ? null : message.getSender().getId(),
                 staff ? STAFF_DISPLAY_NAME : message.getSender().getFullName(),
                 message.getContent(),
+                message.getAttachmentUrl(),
+                message.getAttachmentType(),
                 message.getCreatedAt());
+    }
+
+    /** Text for previews and notifications: the message, or a label such as "[Video]" when there is none. */
+    public String summary() {
+        return content.isEmpty() && attachmentType != null ? attachmentType.label() : content;
     }
 
     public static SupportMessageResponse forStaff(SupportMessage message) {
@@ -38,6 +48,8 @@ public record SupportMessageResponse(
                 message.getSender().getId(),
                 message.getSender().getFullName(),
                 message.getContent(),
+                message.getAttachmentUrl(),
+                message.getAttachmentType(),
                 message.getCreatedAt());
     }
 }

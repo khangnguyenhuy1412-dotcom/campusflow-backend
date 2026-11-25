@@ -16,7 +16,8 @@ import com.campusflow.common.exception.ApiException;
 import com.campusflow.item.entity.Item;
 import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.repository.ItemRepository;
-import com.campusflow.user.entity.User;
+import com.campusflow.storage.AttachmentProcessor;
+import com.campusflow.storage.StoredAttachment;
 import com.campusflow.user.repository.UserRepository;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -31,6 +32,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Buyer-seller chat about an item. Only the two participants can read or write a conversation;
@@ -45,6 +47,8 @@ public class ChatService {
     private static final int DEFAULT_MESSAGES = 30;
     private static final int MAX_MESSAGES = 50;
     private static final int PREVIEW_LENGTH = 200;
+    private static final int MAX_TEXT_LENGTH = 2000;
+    private static final String ATTACHMENT_FOLDER = "chat";
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -52,6 +56,7 @@ public class ChatService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
     private final BlockService blockService;
+    private final AttachmentProcessor attachmentProcessor;
 
     /** Opens the buyer's conversation about an item, creating it on first contact. */
     @Transactional
@@ -103,19 +108,38 @@ public class ChatService {
     public MessageResponse send(Long userId, Long conversationId, String content) {
         Conversation conversation = loadAsParticipant(userId, conversationId);
         blockService.requireNoBlock(userId, conversation.counterpartOf(userId).getId());
-        User sender = userRepository.getReferenceById(userId);
         String text = content.strip();
         if (text.isEmpty()) {
             throw ApiException.badRequest("Message must not be empty");
         }
+        return save(conversation, userId, text, null);
+    }
 
+    /** Sends one photo or video, optionally with a caption. */
+    @Transactional
+    public MessageResponse sendAttachment(Long userId, Long conversationId, MultipartFile file, String caption) {
+        Conversation conversation = loadAsParticipant(userId, conversationId);
+        blockService.requireNoBlock(userId, conversation.counterpartOf(userId).getId());
+        String text = caption == null ? "" : caption.strip();
+        if (text.length() > MAX_TEXT_LENGTH) {
+            throw ApiException.badRequest("Caption can be at most " + MAX_TEXT_LENGTH + " characters");
+        }
+        // Stored only after the access checks, so strangers cannot upload files through a chat
+        StoredAttachment attachment = attachmentProcessor.store(ATTACHMENT_FOLDER, file);
+        return save(conversation, userId, text, attachment);
+    }
+
+    private MessageResponse save(Conversation conversation, Long userId, String text, StoredAttachment attachment) {
         Message message = messageRepository.save(Message.builder()
                 .conversation(conversation)
-                .sender(sender)
+                .sender(userRepository.getReferenceById(userId))
                 .content(text)
+                .attachmentUrl(attachment == null ? null : attachment.url())
+                .attachmentType(attachment == null ? null : attachment.type())
                 .build());
         conversation.setLastMessageAt(Instant.now());
-        conversation.setLastMessagePreview(preview(text));
+        conversation.setLastMessagePreview(
+                text.isEmpty() && attachment != null ? attachment.type().label() : preview(text));
         // Your own message is never unread for you
         conversation.markReadUpTo(userId, message.getId());
 
