@@ -32,7 +32,9 @@ public enum NotificationType {
     MEETUP_PROPOSED(false),
     MEETUP_CONFIRMED(false),
     /** Emailed: sent shortly before the meeting. */
-    MEETUP_REMINDER(true);
+    MEETUP_REMINDER(true),
+    /** A seller the user follows listed something new. */
+    FOLLOWED_SELLER_LISTED(false);
 
     private final boolean emailed;
 
