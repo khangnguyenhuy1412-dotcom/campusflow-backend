@@ -15,6 +15,9 @@ import com.campusflow.review.repository.RatingStats;
 import com.campusflow.review.repository.ReviewRepository;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
+import com.campusflow.moderation.service.ContentFilter.Screening;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -34,6 +37,8 @@ public class ReviewService {
     private final ExchangeRequestRepository exchangeRequestRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
+    private final ContentFilter contentFilter;
+    private final AutoModerationService autoModeration;
 
     /** Each participant of a COMPLETED exchange can review the other participant once. */
     @Transactional
@@ -48,6 +53,7 @@ public class ReviewService {
             throw ApiException.conflict("You have already reviewed this exchange");
         }
 
+        Screening screening = contentFilter.screen(request.comment());
         User reviewer = userRepository.getReferenceById(userId);
         User reviewee = exchange.counterpartOf(userId);
         Review review = reviewRepository.save(Review.builder()
@@ -58,6 +64,7 @@ public class ReviewService {
                 .comment(request.comment() == null || request.comment().isBlank() ? null : request.comment().trim())
                 .build());
         reviewRepository.flush();
+        autoModeration.flagReview(review, screening);
         recalculateReputation(reviewee);
         events.publishEvent(new ReviewCreatedEvent(review));
         return ReviewResponse.from(review);
@@ -85,6 +92,7 @@ public class ReviewService {
         if (review.getReply() != null) {
             throw ApiException.conflict("You have already replied to this review");
         }
+        contentFilter.screen(reply);
         review.setReply(reply.strip());
         review.setRepliedAt(Instant.now());
         events.publishEvent(new ReviewRepliedEvent(review));
