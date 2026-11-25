@@ -100,7 +100,7 @@ class ExchangeServiceTest {
     void createGiveawayRequest() {
         item(10L, owner, ItemType.GIVEAWAY, ItemStatus.AVAILABLE);
 
-        ExchangeRequestResponse response = service.create(REQUESTER, new CreateExchangeRequest(10L, null, " Hi "));
+        ExchangeRequestResponse response = service.create(REQUESTER, new CreateExchangeRequest(10L, null, " Hi ", null));
 
         assertThat(response.status()).isEqualTo(ExchangeStatus.PENDING);
         assertThat(response.message()).isEqualTo("Hi");
@@ -111,7 +111,7 @@ class ExchangeServiceTest {
     void cannotRequestOwnItem() {
         item(10L, owner, ItemType.GIVEAWAY, ItemStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> service.create(OWNER, new CreateExchangeRequest(10L, null, null)))
+        assertThatThrownBy(() -> service.create(OWNER, new CreateExchangeRequest(10L, null, null, null)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
@@ -119,7 +119,7 @@ class ExchangeServiceTest {
     void cannotRequestHiddenItem() {
         item(10L, owner, ItemType.GIVEAWAY, ItemStatus.HIDDEN);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
@@ -127,7 +127,7 @@ class ExchangeServiceTest {
     void cannotRequestItemInTransaction() {
         item(10L, owner, ItemType.SALE, ItemStatus.IN_TRANSACTION);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.CONFLICT));
     }
 
@@ -136,7 +136,7 @@ class ExchangeServiceTest {
         item(10L, owner, ItemType.SALE, ItemStatus.AVAILABLE);
         when(exchangeRequestRepository.existsByItemIdAndRequesterIdAndStatusIn(any(), any(), any())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.CONFLICT));
     }
 
@@ -144,7 +144,7 @@ class ExchangeServiceTest {
     void exchangeListingRequiresAnOfferedItem() {
         item(10L, owner, ItemType.EXCHANGE, ItemStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null)))
                 .hasMessageContaining("offer");
     }
 
@@ -152,7 +152,7 @@ class ExchangeServiceTest {
     void saleListingRejectsAnOfferedItem() {
         item(10L, owner, ItemType.SALE, ItemStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, 20L, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, 20L, null, null)))
                 .hasMessageContaining("Only EXCHANGE");
     }
 
@@ -161,7 +161,7 @@ class ExchangeServiceTest {
         item(10L, owner, ItemType.EXCHANGE, ItemStatus.AVAILABLE);
         item(20L, owner, ItemType.EXCHANGE, ItemStatus.AVAILABLE);
 
-        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, 20L, null)))
+        assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, 20L, null, null)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
@@ -192,7 +192,7 @@ class ExchangeServiceTest {
     void createPublishesRequestedEvent() {
         item(10L, owner, ItemType.GIVEAWAY, ItemStatus.AVAILABLE);
 
-        service.create(REQUESTER, new CreateExchangeRequest(10L, null, null));
+        service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null));
 
         ArgumentCaptor<ExchangeEvent> event = ArgumentCaptor.forClass(ExchangeEvent.class);
         verify(events).publishEvent(event.capture());
