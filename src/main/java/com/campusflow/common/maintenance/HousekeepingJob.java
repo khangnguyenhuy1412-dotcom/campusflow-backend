@@ -1,6 +1,7 @@
 package com.campusflow.common.maintenance;
 
 import com.campusflow.item.service.ItemLifecycleService;
+import com.campusflow.payment.service.PaymentService;
 import com.campusflow.auth.repository.RefreshTokenRepository;
 import com.campusflow.notification.repository.NotificationRepository;
 import com.campusflow.verification.repository.VerificationCodeRepository;
@@ -27,19 +28,22 @@ public class HousekeepingJob {
     private final WantedPostRepository wantedPostRepository;
     private final Duration notificationRetention;
     private final ItemLifecycleService itemLifecycleService;
+    private final PaymentService paymentService;
 
     public HousekeepingJob(NotificationRepository notificationRepository,
             RefreshTokenRepository refreshTokenRepository,
             VerificationCodeRepository verificationCodeRepository,
             WantedPostRepository wantedPostRepository,
             @Value("${app.housekeeping.notification-retention}") Duration notificationRetention,
-            ItemLifecycleService itemLifecycleService) {
+            ItemLifecycleService itemLifecycleService,
+            PaymentService paymentService) {
         this.notificationRepository = notificationRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.verificationCodeRepository = verificationCodeRepository;
         this.wantedPostRepository = wantedPostRepository;
         this.notificationRetention = notificationRetention;
         this.itemLifecycleService = itemLifecycleService;
+        this.paymentService = paymentService;
     }
 
     @Scheduled(cron = "${app.housekeeping.cron}", zone = "Asia/Ho_Chi_Minh")
@@ -51,8 +55,9 @@ public class HousekeepingJob {
         int codes = verificationCodeRepository.deleteExpiredBefore(now.minus(EXPIRED_GRACE));
         int wantedPosts = wantedPostRepository.closeExpired(now);
         int staleItems = itemLifecycleService.hideStaleListings(now);
+        int abandonedPayments = paymentService.expireAbandoned(now);
         log.info("Housekeeping removed {} read notifications, {} refresh tokens, {} verification codes; "
-                + "closed {} expired wanted posts; hid {} stale listings",
-                notifications, tokens, codes, wantedPosts, staleItems);
+                + "closed {} expired wanted posts; hid {} stale listings; expired {} unfinished payments",
+                notifications, tokens, codes, wantedPosts, staleItems, abandonedPayments);
     }
 }
