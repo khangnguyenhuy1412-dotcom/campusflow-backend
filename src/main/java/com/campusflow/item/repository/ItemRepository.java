@@ -2,6 +2,8 @@ package com.campusflow.item.repository;
 
 import com.campusflow.item.entity.Item;
 import com.campusflow.item.entity.ItemStatus;
+import com.campusflow.item.entity.ItemCondition;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -45,6 +47,39 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
 
     @Query("select coalesce(sum(i.viewCount), 0) from Item i where i.owner.id = :ownerId and i.status <> com.campusflow.item.entity.ItemStatus.DELETED")
     long sumViewsForOwner(@Param("ownerId") Long ownerId);
+
+    /** What buyers paid for completed SALE deals (the negotiated price when there was one), newest first. */
+    @Query("""
+            select coalesce(e.agreedPrice, i.price) from ExchangeRequest e join e.item i
+            where e.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
+              and i.itemType = com.campusflow.item.entity.ItemType.SALE and i.price > 0
+              and i.category.id = :categoryId and (:condition is null or i.condition = :condition)
+            order by e.updatedAt desc
+            """)
+    List<BigDecimal> completedSalePrices(@Param("categoryId") Long categoryId,
+            @Param("condition") ItemCondition condition, Pageable pageable);
+
+    /** Asking prices of open SALE listings, newest first. */
+    @Query("""
+            select i.price from Item i
+            where i.status = com.campusflow.item.entity.ItemStatus.AVAILABLE
+              and i.itemType = com.campusflow.item.entity.ItemType.SALE and i.price > 0
+              and i.category.id = :categoryId and (:condition is null or i.condition = :condition)
+            order by i.bumpedAt desc
+            """)
+    List<BigDecimal> listedSalePrices(@Param("categoryId") Long categoryId,
+            @Param("condition") ItemCondition condition, Pageable pageable);
+
+    /** Open listings in a category other than the given item, freshest first (ranked further in Java). */
+    @EntityGraph(attributePaths = {"owner", "category"})
+    @Query("""
+            select i from Item i
+            where i.status = com.campusflow.item.entity.ItemStatus.AVAILABLE
+              and i.category.id = :categoryId and i.id <> :excludeId
+            order by i.bumpedAt desc
+            """)
+    List<Item> findSimilarCandidates(@Param("categoryId") Long categoryId, @Param("excludeId") Long excludeId,
+            Pageable pageable);
 
     interface StatusCount {
         ItemStatus getStatus();
