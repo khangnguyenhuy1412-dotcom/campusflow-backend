@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /** Your own support tickets (login required). Live updates arrive on WebSocket /user/queue/support. */
 @Tag(name = "Support", description = "Talk to the moderation team, e.g. about a disputed review or report")
@@ -70,6 +72,16 @@ public class SupportController {
     public SupportMessageResponse send(@CurrentUserId Long userId, @PathVariable Long id,
             @Valid @RequestBody SupportMessageRequest request) {
         return supportService.sendAsUser(userId, id, request.content());
+    }
+
+    @Operation(summary = "Send a photo (max 5 MB) or video (MP4/MOV/WebM, max 20 MB) as evidence, with an optional caption")
+    @RateLimit(policy = RateLimitPolicy.UPLOAD, key = RateLimit.Key.USER)
+    @PostMapping(path = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public SupportMessageResponse sendAttachment(@CurrentUserId Long userId, @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "content", required = false) String caption) {
+        return supportService.sendAttachmentAsUser(userId, id, file, caption);
     }
 
     @Operation(summary = "Mark the ticket as read")

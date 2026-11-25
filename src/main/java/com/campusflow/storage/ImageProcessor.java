@@ -30,6 +30,8 @@ public class ImageProcessor {
 
     /** Rejects "decompression bombs": small files that expand to huge images in memory. */
     private static final long MAX_PIXELS = 40_000_000L;
+    /** Uploads may be up to 25 MB because of videos; photos keep their own, smaller limit. */
+    public static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final double JPEG_QUALITY = 0.85;
     /** ISO base media "ftyp" brands used by HEIC/HEIF files. */
     private static final Set<String> HEIF_BRANDS = Set.of("heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1");
@@ -62,6 +64,9 @@ public class ImageProcessor {
     private static byte[] readBytes(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("Image file is empty");
+        }
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            throw ApiException.badRequest("Images can be at most 5 MB");
         }
         try {
             return file.getBytes();
