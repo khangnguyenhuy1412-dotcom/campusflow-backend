@@ -23,7 +23,9 @@ public enum NotificationType {
     /** Someone commented on the user's listing. */
     ITEM_COMMENTED(false),
     /** Someone replied to the user's comment. */
-    COMMENT_REPLIED(false);
+    COMMENT_REPLIED(false),
+    /** The user's listing was hidden automatically because it was not refreshed for a long time. */
+    ITEM_EXPIRED(true);
 
     private final boolean emailed;
 

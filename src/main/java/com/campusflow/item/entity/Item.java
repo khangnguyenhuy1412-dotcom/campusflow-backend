@@ -74,6 +74,15 @@ public class Item {
 
     private String location;
 
+    /** When the listing was posted, bumped or shown again; "newest" sorting uses this. */
+    @Builder.Default
+    @Column(name = "bumped_at", nullable = false)
+    private Instant bumpedAt = Instant.now();
+
+    /** Only ever changed by an atomic SQL increment (ItemRepository.incrementViews), never by saving the entity. */
+    @Column(name = "view_count", insertable = false, updatable = false)
+    private int viewCount;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

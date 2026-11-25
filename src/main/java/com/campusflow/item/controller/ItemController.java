@@ -9,11 +9,13 @@ import com.campusflow.item.dto.ItemSearchCriteria;
 import com.campusflow.item.dto.ItemSort;
 import com.campusflow.item.dto.ItemSummaryResponse;
 import com.campusflow.item.service.ItemImageService;
+import com.campusflow.item.service.ItemLifecycleService;
 import com.campusflow.item.service.ItemService;
 import com.campusflow.ratelimit.RateLimit;
 import com.campusflow.ratelimit.RateLimitPolicy;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,7 @@ public class ItemController {
 
     private final ItemService itemService;
     private final ItemImageService itemImageService;
+    private final ItemLifecycleService itemLifecycleService;
 
     @Operation(summary = "Search available items (public)")
     @GetMapping
@@ -60,8 +63,17 @@ public class ItemController {
 
     @Operation(summary = "Item details; hidden items only for their owner")
     @GetMapping("/{id}")
-    public ItemDetailResponse get(@PathVariable Long id, @CurrentUserId(required = false) Long userId) {
-        return itemService.getDetail(id, userId);
+    public ItemDetailResponse get(@PathVariable Long id, @CurrentUserId(required = false) Long userId,
+            HttpServletRequest request) {
+        ItemDetailResponse item = itemService.getDetail(id, userId);
+        itemLifecycleService.recordView(item.id(), item.owner().id(), userId, request.getRemoteAddr());
+        return item;
+    }
+
+    @Operation(summary = "Bump your available listing back to the top of \"newest\" (once every 24 hours)")
+    @PostMapping("/{id}/bump")
+    public ItemDetailResponse bump(@CurrentUserId Long userId, @PathVariable Long id) {
+        return itemLifecycleService.bump(userId, id);
     }
 
     @Operation(summary = "Create a listing (verified email required)")
