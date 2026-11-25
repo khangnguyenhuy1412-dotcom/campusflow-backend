@@ -99,6 +99,35 @@ public final class NotificationMessages {
         };
     }
 
+    private static final java.time.format.DateTimeFormatter MEETUP_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+
+    public static NotificationDraft forMeetupProposed(com.campusflow.meetup.entity.Meetup meetup, User actor, User recipient) {
+        ExchangeRequest request = meetup.getExchangeRequest();
+        return new NotificationDraft(recipient, NotificationType.MEETUP_PROPOSED,
+                "Đề xuất lịch hẹn cho " + quote(request.getItem().getTitle()),
+                actor.getFullName() + " đề xuất gặp lúc " + MEETUP_TIME.format(meetup.getMeetAt()) + " tại " + meetup.placeName()
+                        + ". Mở giao dịch để xác nhận hoặc đổi lịch.",
+                actor, request.getItem(), request);
+    }
+
+    public static NotificationDraft forMeetupConfirmed(com.campusflow.meetup.entity.Meetup meetup, User actor, User recipient) {
+        ExchangeRequest request = meetup.getExchangeRequest();
+        return new NotificationDraft(recipient, NotificationType.MEETUP_CONFIRMED,
+                "Lịch hẹn đã được xác nhận",
+                actor.getFullName() + " đã xác nhận gặp lúc " + MEETUP_TIME.format(meetup.getMeetAt()) + " tại " + meetup.placeName() + ".",
+                actor, request.getItem(), request);
+    }
+
+    public static NotificationDraft forMeetupReminder(com.campusflow.meetup.entity.Meetup meetup, User recipient) {
+        ExchangeRequest request = meetup.getExchangeRequest();
+        return new NotificationDraft(recipient, NotificationType.MEETUP_REMINDER,
+                "Sắp đến giờ hẹn bàn giao",
+                "Bạn có hẹn lúc " + MEETUP_TIME.format(meetup.getMeetAt()) + " tại " + meetup.placeName() + " cho "
+                        + quote(request.getItem().getTitle()) + ". Nhớ kiểm tra đồ và dùng mã QR để xác nhận bàn giao.",
+                null, request.getItem(), request);
+    }
+
     private static String vnd(java.math.BigDecimal amount) {
         return amount == null ? "" : java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }

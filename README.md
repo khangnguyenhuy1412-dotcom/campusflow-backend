@@ -85,6 +85,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Gợi ý giá · tin tương tự | `GET /api/items/price-suggestion?categoryId=&condition=` (trung vị, khoảng giữa, min/max) · `GET /api/items/{id}/similar` | Công khai |
 | Trả giá (tin bán) | `POST /api/exchange-requests` kèm `offerPrice` · `POST /{id}/counter-offer` · `POST /{id}/accept-offer` · `GET /{id}/offers` (tối đa 10 lượt, giá chốt dùng cho thanh toán) | Người mua / người bán |
 | Lọc từ khóa (admin) | `GET/POST /api/admin/banned-keywords` · `DELETE /{id}` (BLOCK: chặn khi đăng · FLAG: tự tạo báo cáo) | ADMIN |
+| Lịch hẹn bàn giao | `GET/PUT /api/exchange-requests/{id}/meetup` · `POST /{id}/meetup/confirm` · `GET /{id}/meetup-spots` · admin: `GET/POST /api/admin/meetup-spots` · `DELETE /{id}` (nhắc 60 phút trước giờ hẹn) | Người mua / người bán · ADMIN |
 | Thanh toán (giả lập, giữ tiền đến khi bàn giao) | `POST/GET /api/exchange-requests/{id}/payment` · `GET /api/payments/{txnRef}` · `POST /api/payments/{txnRef}/mock-result` · `GET /api/users/me/payments` | Người mua / người bán của giao dịch |
 | Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
