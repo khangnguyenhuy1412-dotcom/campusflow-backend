@@ -14,6 +14,9 @@ import com.campusflow.wanted.dto.WantedPostResponse;
 import com.campusflow.wanted.entity.WantedPost;
 import com.campusflow.wanted.entity.WantedStatus;
 import com.campusflow.wanted.repository.WantedPostRepository;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
+import com.campusflow.moderation.service.ContentFilter.Screening;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +45,12 @@ public class WantedPostService {
     private final ItemRepository itemRepository;
     private final UserRepository userRepository;
     private final CategoryService categoryService;
+    private final ContentFilter contentFilter;
+    private final AutoModerationService autoModeration;
+
+    private Screening screen(WantedPostRequest request) {
+        return contentFilter.screen(request.title(), request.keywords(), request.description());
+    }
 
     @Transactional
     public WantedPostResponse create(Long userId, WantedPostRequest request) {
@@ -49,18 +58,23 @@ public class WantedPostService {
                 >= MAX_OPEN_POSTS_PER_USER) {
             throw ApiException.conflict("You can have at most " + MAX_OPEN_POSTS_PER_USER + " open posts");
         }
+        Screening screening = screen(request);
         WantedPost post = WantedPost.builder()
                 .user(userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found")))
                 .expiresAt(Instant.now().plus(LIFETIME))
                 .build();
         apply(post, request);
-        return WantedPostResponse.from(wantedPostRepository.save(post));
+        WantedPost saved = wantedPostRepository.save(post);
+        autoModeration.flagWantedPost(saved.getId(), saved.getUser(), screening);
+        return WantedPostResponse.from(saved);
     }
 
     @Transactional
     public WantedPostResponse update(Long userId, Long postId, WantedPostRequest request) {
         WantedPost post = getOwnedOpenPost(userId, postId);
+        Screening screening = screen(request);
         apply(post, request);
+        autoModeration.flagWantedPost(post.getId(), post.getUser(), screening);
         return WantedPostResponse.from(post);
     }
 

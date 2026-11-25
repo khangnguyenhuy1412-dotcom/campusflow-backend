@@ -23,6 +23,9 @@ import com.campusflow.university.entity.University;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
 import com.campusflow.wanted.event.ItemPublishedEvent;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
+import com.campusflow.moderation.service.ContentFilter.Screening;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,6 +56,8 @@ public class ItemService {
     private final StoredFileCleanup storedFileCleanup;
     private final ApplicationEventPublisher events;
     private final ItemFavoriteRepository favoriteRepository;
+    private final ContentFilter contentFilter;
+    private final AutoModerationService autoModeration;
 
     @Transactional(readOnly = true)
     public PageResponse<ItemSummaryResponse> search(ItemSearchCriteria criteria, ItemSort sort, Integer page, Integer size) {
@@ -129,9 +134,11 @@ public class ItemService {
     @Transactional
     public ItemDetailResponse create(Long userId, ItemRequest request) {
         User owner = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+        Screening screening = screen(request);
         Item item = Item.builder().owner(owner).build();
         apply(item, request);
         Item saved = itemRepository.save(item);
+        autoModeration.flagItem(saved, screening);
         events.publishEvent(new ItemPublishedEvent(saved.getId()));
         return ItemDetailResponse.from(saved);
     }
@@ -140,7 +147,9 @@ public class ItemService {
     public ItemDetailResponse update(Long userId, Long itemId, ItemRequest request) {
         Item item = getOwnedItem(userId, itemId);
         requireEditable(item);
+        Screening screening = screen(request);
         apply(item, request);
+        autoModeration.flagItem(item, screening);
         return ItemDetailResponse.from(item);
     }
 
@@ -221,6 +230,10 @@ public class ItemService {
                 item.setExchangePreference(null);
             }
         }
+    }
+
+    private Screening screen(ItemRequest request) {
+        return contentFilter.screen(request.title(), request.description(), request.exchangePreference(), request.location());
     }
 
     private static void requireEditable(Item item) {

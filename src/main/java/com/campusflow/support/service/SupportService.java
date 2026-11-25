@@ -65,7 +65,8 @@ public class SupportService {
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
         // Users may only link reports they filed or that are about them
         Report report = relatedReportId == null ? null : reportRepository.findWithDetailsById(relatedReportId)
-                .filter(found -> found.getReporter().getId().equals(userId) || found.getTargetUser().getId().equals(userId))
+                .filter(found -> (found.getReporter() != null && found.getReporter().getId().equals(userId))
+                        || found.getTargetUser().getId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Report not found"));
         SupportTicket ticket = ticketRepository.save(SupportTicket.builder()
                 .user(user).subject(subject.strip()).relatedReport(report).build());

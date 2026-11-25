@@ -35,7 +35,10 @@ public class NotificationEventListener {
 
     @EventListener
     public void onReportHandled(ReportHandledEvent event) {
-        notificationService.create(NotificationMessages.forReportHandled(event.report()));
+        // Automatic reports have nobody to thank
+        if (event.report().getReporter() != null) {
+            notificationService.create(NotificationMessages.forReportHandled(event.report()));
+        }
     }
 
     @EventListener

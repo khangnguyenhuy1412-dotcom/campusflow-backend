@@ -21,6 +21,8 @@ import com.campusflow.review.repository.RatingStats;
 import com.campusflow.review.repository.ReviewRepository;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,10 @@ class ReviewServiceTest {
     private UserRepository userRepository;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private ContentFilter contentFilter;
+    @Mock
+    private AutoModerationService autoModeration;
     @InjectMocks
     private ReviewService service;
 

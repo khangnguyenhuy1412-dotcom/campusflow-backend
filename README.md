@@ -82,6 +82,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
+| Lọc từ khóa (admin) | `GET/POST /api/admin/banned-keywords` · `DELETE /{id}` (BLOCK: chặn khi đăng · FLAG: tự tạo báo cáo) | ADMIN |
 | Thanh toán (giả lập, giữ tiền đến khi bàn giao) | `POST/GET /api/exchange-requests/{id}/payment` · `GET /api/payments/{txnRef}` · `POST /api/payments/{txnRef}/mock-result` · `GET /api/users/me/payments` | Người mua / người bán của giao dịch |
 | Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
