@@ -27,7 +27,12 @@ public enum NotificationType {
     /** The user's listing was hidden automatically because it was not refreshed for a long time. */
     ITEM_EXPIRED(true),
     /** The other side proposed a new price. */
-    PRICE_COUNTER_OFFER(false);
+    PRICE_COUNTER_OFFER(false),
+    /** The other side proposed (or changed) where and when to meet. */
+    MEETUP_PROPOSED(false),
+    MEETUP_CONFIRMED(false),
+    /** Emailed: sent shortly before the meeting. */
+    MEETUP_REMINDER(true);
 
     private final boolean emailed;
 
