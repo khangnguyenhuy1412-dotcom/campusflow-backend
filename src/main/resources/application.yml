@@ -32,7 +32,8 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: 5MB
+      # Videos in chat/support may be 20 MB; photos are limited to 5 MB in ImageProcessor
+      max-file-size: 25MB
       max-request-size: 30MB
 
   flyway:

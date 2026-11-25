@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Chat commands go through REST (validation, rate limits, verified email); new messages are
@@ -79,6 +81,16 @@ public class ChatController {
     public MessageResponse send(@CurrentUserId Long userId, @PathVariable Long id,
             @Valid @RequestBody SendMessageRequest request) {
         return chatService.send(userId, id, request.content());
+    }
+
+    @Operation(summary = "Send one photo (JPEG/PNG/WebP, max 5 MB) or video (MP4/MOV/WebM, max 20 MB) with an optional caption")
+    @RateLimit(policy = RateLimitPolicy.UPLOAD, key = RateLimit.Key.USER)
+    @PostMapping(path = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public MessageResponse sendAttachment(@CurrentUserId Long userId, @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "content", required = false) String caption) {
+        return chatService.sendAttachment(userId, id, file, caption);
     }
 
     @Operation(summary = "Mark all messages in a conversation as read")

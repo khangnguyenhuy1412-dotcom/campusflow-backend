@@ -73,4 +73,20 @@ class CloudinaryFileStorageTest {
 
         verify(uploader).destroy(eq("campusflow/avatars/2026/11/me"), anyMap());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void videosAreStoredAndDeletedAsVideoResources() throws IOException {
+        when(uploader.upload(any(), anyMap())).thenReturn(Map.of("secure_url",
+                "https://res.cloudinary.com/demo-cloud/video/upload/v1/campusflow/chat/2026/11/clip.mp4"));
+        storage.store("chat", new byte[] {1}, "mp4");
+        ArgumentCaptor<Map<String, Object>> options = ArgumentCaptor.forClass(Map.class);
+        verify(uploader).upload(any(), options.capture());
+        assertThat(options.getValue()).containsEntry("resource_type", "video");
+
+        storage.delete("https://res.cloudinary.com/demo-cloud/video/upload/v1/campusflow/chat/2026/11/clip.mp4");
+        ArgumentCaptor<Map<String, Object>> destroyOptions = ArgumentCaptor.forClass(Map.class);
+        verify(uploader).destroy(eq("campusflow/chat/2026/11/clip"), destroyOptions.capture());
+        assertThat(destroyOptions.getValue()).containsEntry("resource_type", "video");
+    }
 }
