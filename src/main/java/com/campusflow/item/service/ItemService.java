@@ -6,6 +6,7 @@ import com.campusflow.common.dto.PageQuery;
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.exception.ApiException;
 import com.campusflow.exchange.service.ExchangeService;
+import com.campusflow.favorite.repository.ItemFavoriteRepository;
 import com.campusflow.item.dto.ItemDetailResponse;
 import com.campusflow.item.dto.ItemRequest;
 import com.campusflow.item.dto.ItemSearchCriteria;
@@ -23,6 +24,7 @@ import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
 import com.campusflow.wanted.event.ItemPublishedEvent;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -50,6 +52,7 @@ public class ItemService {
     private final ExchangeService exchangeService;
     private final StoredFileCleanup storedFileCleanup;
     private final ApplicationEventPublisher events;
+    private final ItemFavoriteRepository favoriteRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<ItemSummaryResponse> search(ItemSearchCriteria criteria, ItemSort sort, Integer page, Integer size) {
@@ -86,7 +89,8 @@ public class ItemService {
     /** Hidden and removed items are only visible to their owner; for everyone else they do not exist. */
     @Transactional(readOnly = true)
     public ItemDetailResponse getDetail(Long itemId, Long currentUserId) {
-        return ItemDetailResponse.from(getVisibleItem(itemId, currentUserId));
+        return ItemDetailResponse.from(getVisibleItem(itemId, currentUserId))
+                .withFavoriteCount(favoriteRepository.countByIdItemId(itemId));
     }
 
     /**
@@ -146,6 +150,10 @@ public class ItemService {
         Item item = getOwnedItem(userId, itemId);
         requireEditable(item);
         item.setStatus(hidden ? ItemStatus.HIDDEN : ItemStatus.AVAILABLE);
+        if (!hidden) {
+            // Showing a listing again counts as refreshing it (also after it was hidden for being stale)
+            item.setBumpedAt(Instant.now());
+        }
         return ItemDetailResponse.from(item);
     }
 

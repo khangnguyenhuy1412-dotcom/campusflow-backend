@@ -15,7 +15,9 @@ import com.campusflow.user.dto.NotificationSettingsRequest;
 import com.campusflow.user.dto.PublicProfileResponse;
 import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
+import com.campusflow.user.dto.UserStatsResponse;
 import com.campusflow.user.service.UserService;
+import com.campusflow.user.service.UserStatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,6 +49,7 @@ public class UserController {
     private final PasswordService passwordService;
     private final ItemService itemService;
     private final ReviewService reviewService;
+    private final UserStatsService userStatsService;
 
     @Operation(summary = "Your account")
     @GetMapping("/me")
@@ -80,6 +83,12 @@ public class UserController {
     public UserResponse updateNotificationSettings(@CurrentUserId Long userId,
             @Valid @RequestBody NotificationSettingsRequest request) {
         return userService.updateNotificationSettings(userId, request);
+    }
+
+    @Operation(summary = "Your numbers: listings per status, views, saves, completed exchanges, reputation")
+    @GetMapping("/me/stats")
+    public UserStatsResponse myStats(@CurrentUserId Long userId) {
+        return userStatsService.forUser(userId);
     }
 
     @Operation(summary = "Your listings, any status")

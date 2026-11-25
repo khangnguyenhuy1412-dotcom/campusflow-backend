@@ -11,6 +11,7 @@ import com.campusflow.category.entity.Category;
 import com.campusflow.category.service.CategoryService;
 import com.campusflow.common.exception.ApiException;
 import com.campusflow.exchange.service.ExchangeService;
+import com.campusflow.favorite.repository.ItemFavoriteRepository;
 import com.campusflow.item.dto.ItemDetailResponse;
 import com.campusflow.item.dto.ItemRequest;
 import com.campusflow.item.dto.ItemSearchCriteria;
@@ -50,6 +51,8 @@ class ItemServiceTest {
     private StoredFileCleanup storedFileCleanup;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private ItemFavoriteRepository favoriteRepository;
     @InjectMocks
     private ItemService service;
 

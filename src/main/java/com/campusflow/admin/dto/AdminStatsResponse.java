@@ -11,7 +11,9 @@ public record AdminStatsResponse(
         Map<String, Long> exchangesByStatus,
         List<DailyPoint> last30Days,
         List<NamedCount> topCategories,
-        List<NamedCount> topUniversities) {
+        List<NamedCount> topUniversities,
+        /** Open listings with the most detail-page views (title, views). */
+        List<NamedCount> topViewedItems) {
 
     public record Totals(long users, long verifiedUsers, long bannedUsers, long openReports,
             long completedExchangesLast7Days) {
