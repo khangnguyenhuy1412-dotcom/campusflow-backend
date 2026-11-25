@@ -11,6 +11,7 @@ import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.follow.repository.UserFollowRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class UserService {
 
     private static final int AVATAR_SIZE = 400;
 
+    private final UserFollowRepository followRepository;
     private final UserRepository userRepository;
     private final ImageProcessor imageProcessor;
     private final FileStorage fileStorage;
@@ -35,7 +37,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PublicProfileResponse getPublicProfile(Long id) {
-        return PublicProfileResponse.from(getActiveUser(id));
+        return PublicProfileResponse.from(getActiveUser(id), followRepository.countByIdFollowedId(id));
     }
 
     @Transactional
