@@ -78,6 +78,9 @@ app:
     expire-after: ${ITEM_EXPIRE_AFTER:60d}
     # How often an owner may bump a listing back to the top of "newest"
     bump-cooldown: 24h
+  payment:
+    # Simulated gateway for the demo (no real money). Turn off when a real gateway is configured.
+    mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
   storage:
