@@ -45,7 +45,8 @@ public class SecurityConfig {
             "/api/wanted-posts/*",
             "/api/users/*",
             "/api/users/*/items",
-            "/api/users/*/reviews"
+            "/api/users/*/reviews",
+            "/api/users/*/badges"
     };
 
     // The user's own account; must be matched before the public /api/users/* rules above
