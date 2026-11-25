@@ -80,6 +80,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Người dùng | `GET/PUT /api/users/me` · `POST /me/avatar` · `PUT /me/password` · `PUT /me/notification-settings` · `GET /me/items` | Đăng nhập |
 | | `GET /api/users/{id}` · `/{id}/items` · `/{id}/reviews` | Công khai (không có email/SĐT) |
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
+| Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
 | Cần tìm | `GET /api/wanted-posts` · `/{id}` · `POST /api/wanted-posts` · `PUT /{id}` · `POST /{id}/close` · `POST /{id}/images` (tối đa 3 ảnh) · `DELETE /{id}/images/{imageId}` · `GET /{id}/matches` · `GET /api/users/me/wanted-posts` | Công khai (ghi: đã xác thực email) |
