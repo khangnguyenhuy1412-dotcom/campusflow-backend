@@ -13,9 +13,10 @@ public record PublicProfileResponse(
         BigDecimal reputationScore,
         int reviewCount,
         boolean verified,
-        Instant joinedAt) {
+        Instant joinedAt,
+        long followerCount) {
 
-    public static PublicProfileResponse from(User user) {
+    public static PublicProfileResponse from(User user, long followerCount) {
         return new PublicProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -24,6 +25,7 @@ public record PublicProfileResponse(
                 user.getReputationScore(),
                 user.getReviewCount(),
                 user.isVerified(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                followerCount);
     }
 }

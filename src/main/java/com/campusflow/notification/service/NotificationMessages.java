@@ -128,6 +128,14 @@ public final class NotificationMessages {
                 null, request.getItem(), request);
     }
 
+    public static NotificationDraft forFollowedSellerListed(Item item, User follower) {
+        return new NotificationDraft(follower, NotificationType.FOLLOWED_SELLER_LISTED,
+                item.getOwner().getFullName() + " vừa đăng món mới",
+                quote(item.getTitle()) + " · " + (item.getItemType() == com.campusflow.item.entity.ItemType.SALE ? vnd(item.getPrice())
+                        : item.getItemType() == com.campusflow.item.entity.ItemType.GIVEAWAY ? "Cho tặng" : "Trao đổi"),
+                item.getOwner(), item, null);
+    }
+
     private static String vnd(java.math.BigDecimal amount) {
         return amount == null ? "" : java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }
