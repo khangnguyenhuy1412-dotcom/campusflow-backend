@@ -34,7 +34,12 @@ public enum NotificationType {
     /** Emailed: sent shortly before the meeting. */
     MEETUP_REMINDER(true),
     /** A seller the user follows listed something new. */
-    FOLLOWED_SELLER_LISTED(false);
+    FOLLOWED_SELLER_LISTED(false),
+    /** Emailed: the seller has to answer a complaint about a completed deal. */
+    DISPUTE_OPENED(true),
+    DISPUTE_RESPONDED(false),
+    /** Emailed to both sides: the moderators decided a complaint. */
+    DISPUTE_RESOLVED(true);
 
     private final boolean emailed;
 
