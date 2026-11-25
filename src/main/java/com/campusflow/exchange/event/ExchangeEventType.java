@@ -14,5 +14,7 @@ public enum ExchangeEventType {
     AUTO_CANCELLED,
     /** Cancelled because the wanted item was removed by a moderator (or deleted). */
     ITEM_REMOVED,
-    COMPLETED
+    COMPLETED,
+    /** One side proposed a new price during negotiation. */
+    COUNTER_OFFERED
 }

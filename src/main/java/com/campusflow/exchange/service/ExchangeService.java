@@ -36,6 +36,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.campusflow.exchange.dto.PriceOfferResponse;
+import com.campusflow.exchange.entity.OfferParty;
+import com.campusflow.exchange.entity.PriceOffer;
+import com.campusflow.exchange.repository.PriceOfferRepository;
+import java.math.BigDecimal;
 
 /**
  * The exchange state machine (see {@link ExchangeStatus}). Every transition checks who may do it
@@ -46,6 +51,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ExchangeService {
+
+    /** Proposals per deal, both sides together; enough to haggle, not to spam. */
+    static final int MAX_PRICE_OFFERS = 10;
 
     private static final Set<ExchangeStatus> ACTIVE = EnumSet.of(ExchangeStatus.PENDING, ExchangeStatus.ACCEPTED);
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
@@ -64,6 +72,7 @@ public class ExchangeService {
     private final EntityManager entityManager;
     private final BlockService blockService;
     private final QrCodeGenerator qrCodeGenerator;
+    private final PriceOfferRepository priceOfferRepository;
 
     @Transactional
     public ExchangeRequestResponse create(Long userId, CreateExchangeRequest request) {
@@ -82,22 +91,100 @@ public class ExchangeService {
         }
 
         Item offeredItem = resolveOfferedItem(userId, item, request.offeredItemId());
+        BigDecimal offerPrice = request.offerPrice();
+        if (offerPrice != null) {
+            requireNegotiable(item);
+            if (offerPrice.compareTo(item.getPrice()) >= 0) {
+                throw ApiException.badRequest("An offer must be below the listing price; send a normal request instead");
+            }
+        }
         User requester = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
         ExchangeRequest saved = exchangeRequestRepository.save(ExchangeRequest.builder()
                 .item(item)
                 .requester(requester)
                 .offeredItem(offeredItem)
                 .message(trimToNull(request.message()))
+                .offerPrice(offerPrice)
+                .offerBy(offerPrice == null ? null : OfferParty.REQUESTER)
                 .build());
+        if (offerPrice != null) {
+            priceOfferRepository.save(PriceOffer.builder().exchangeRequest(saved).byOwner(false).amount(offerPrice).build());
+        }
         events.publishEvent(new ExchangeEvent(saved, ExchangeEventType.REQUESTED, userId));
         return ExchangeRequestResponse.from(saved, userId);
     }
 
-    /** Owner accepts: both items are reserved and all other pending requests for the item are rejected. */
+    /**
+     * Owner accepts: both items are reserved and all other pending requests for the item are rejected.
+     * With a price negotiation, the owner accepts the buyer's latest offer; after a counter-offer it is
+     * the buyer's turn (see {@link #acceptCounterOffer}).
+     */
     @Transactional
     public ExchangeRequestResponse accept(Long userId, Long requestId) {
         ExchangeRequest request = lockAsOwner(userId, requestId);
         requireStatus(request, ExchangeStatus.PENDING);
+        if (request.getOfferBy() == OfferParty.OWNER) {
+            throw ApiException.conflict("Waiting for the buyer to answer your counter-offer");
+        }
+        return acceptDeal(request, userId);
+    }
+
+    /** The buyer agrees to the seller's counter-offer, which closes the deal at that price. */
+    @Transactional
+    public ExchangeRequestResponse acceptCounterOffer(Long userId, Long requestId) {
+        ExchangeRequest request = lock(loadAsParticipant(userId, requestId));
+        if (!request.isRequester(userId)) {
+            throw ApiException.forbidden("Only the buyer can accept a counter-offer");
+        }
+        requireStatus(request, ExchangeStatus.PENDING);
+        if (request.getOfferBy() != OfferParty.OWNER) {
+            throw ApiException.conflict("There is no counter-offer to accept");
+        }
+        return acceptDeal(request, userId);
+    }
+
+    /**
+     * Either side proposes a new price when it is their turn: the seller answers the buyer's offer,
+     * the buyer answers the seller's counter-offer. At most {@value #MAX_PRICE_OFFERS} proposals per deal.
+     */
+    @Transactional
+    public ExchangeRequestResponse counterOffer(Long userId, Long requestId, BigDecimal amount) {
+        ExchangeRequest request = lock(loadAsParticipant(userId, requestId));
+        requireStatus(request, ExchangeStatus.PENDING);
+        requireNegotiable(request.getItem());
+        boolean byOwner = request.isOwner(userId);
+        OfferParty party = byOwner ? OfferParty.OWNER : OfferParty.REQUESTER;
+        if (request.getOfferBy() == null && byOwner) {
+            throw ApiException.conflict("The buyer accepted your price; there is nothing to negotiate");
+        }
+        if (request.getOfferBy() == party) {
+            throw ApiException.conflict("Wait for the other person to answer your last offer");
+        }
+        if (amount.compareTo(request.getItem().getPrice()) > 0) {
+            throw ApiException.badRequest("An offer cannot be above the listing price");
+        }
+        if (request.getOfferPrice() != null && amount.compareTo(request.getOfferPrice()) == 0) {
+            throw ApiException.badRequest("Propose a different price, or accept the current one");
+        }
+        if (priceOfferRepository.countByExchangeRequestId(requestId) >= MAX_PRICE_OFFERS) {
+            throw ApiException.conflict("Too many offers; accept the last one or cancel the request");
+        }
+        request.setOfferPrice(amount);
+        request.setOfferBy(party);
+        priceOfferRepository.save(PriceOffer.builder().exchangeRequest(request).byOwner(byOwner).amount(amount).build());
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.COUNTER_OFFERED, userId));
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PriceOfferResponse> priceHistory(Long userId, Long requestId) {
+        loadAsParticipant(userId, requestId);
+        return priceOfferRepository.findByExchangeRequestIdOrderByIdAsc(requestId).stream()
+                .map(PriceOfferResponse::from)
+                .toList();
+    }
+
+    private ExchangeRequestResponse acceptDeal(ExchangeRequest request, Long actorId) {
         Item item = request.getItem();
         Item offeredItem = request.getOfferedItem();
         if (item.getStatus() != ItemStatus.AVAILABLE) {
@@ -111,11 +198,21 @@ public class ExchangeService {
         if (offeredItem != null) {
             offeredItem.setStatus(ItemStatus.IN_TRANSACTION);
         }
-        transition(request, ExchangeStatus.ACCEPTED, ExchangeEventType.ACCEPTED, userId);
+        if (item.getItemType() == ItemType.SALE) {
+            request.setAgreedPrice(request.getOfferPrice() != null ? request.getOfferPrice() : item.getPrice());
+        }
+        transition(request, ExchangeStatus.ACCEPTED, ExchangeEventType.ACCEPTED, actorId);
         exchangeRequestRepository.findByItemIdAndStatus(item.getId(), ExchangeStatus.PENDING).stream()
                 .filter(other -> !other.getId().equals(request.getId()))
                 .forEach(other -> transition(other, ExchangeStatus.REJECTED, ExchangeEventType.AUTO_REJECTED, null));
-        return ExchangeRequestResponse.from(request, userId);
+        return ExchangeRequestResponse.from(request, actorId);
+    }
+
+    /** Only priced SALE listings can be negotiated. */
+    private static void requireNegotiable(Item item) {
+        if (item.getItemType() != ItemType.SALE || item.getPrice() == null || item.getPrice().signum() <= 0) {
+            throw ApiException.badRequest("Only priced listings can be negotiated");
+        }
     }
 
     @Transactional

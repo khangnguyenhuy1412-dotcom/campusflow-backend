@@ -92,7 +92,7 @@ public class PaymentService {
                 .exchangeRequest(exchange)
                 .payer(exchange.getRequester())
                 .payee(item.getOwner())
-                .amount(item.getPrice())
+                .amount(exchange.getAgreedPrice() != null ? exchange.getAgreedPrice() : item.getPrice())
                 .provider(gateway.provider())
                 .txnRef(newTxnRef())
                 .expiresAt(now.plus(PAYMENT_WINDOW))
