@@ -5,6 +5,8 @@ import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.exception.ApiException;
 import com.campusflow.moderation.entity.Report;
 import com.campusflow.moderation.repository.ReportRepository;
+import com.campusflow.storage.AttachmentProcessor;
+import com.campusflow.storage.StoredAttachment;
 import com.campusflow.support.dto.SupportMessageResponse;
 import com.campusflow.support.dto.TicketResponse;
 import com.campusflow.support.entity.SupportMessage;
@@ -29,6 +31,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Tickets between a user and the moderation team. Users only ever see their own tickets (others
@@ -41,12 +44,15 @@ public class SupportService {
     static final int MAX_OPEN_TICKETS_PER_USER = 3;
     private static final int DEFAULT_MESSAGES = 30;
     private static final int MAX_MESSAGES = 50;
+    private static final int MAX_TEXT_LENGTH = 2000;
+    private static final String ATTACHMENT_FOLDER = "support";
 
     private final SupportTicketRepository ticketRepository;
     private final SupportMessageRepository messageRepository;
     private final ReportRepository reportRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
+    private final AttachmentProcessor attachmentProcessor;
 
     // ------------------------------------------------------------------ user side
 
@@ -90,6 +96,16 @@ public class SupportService {
         SupportTicket ticket = loadOwn(userId, ticketId);
         requireOpen(ticket);
         return SupportMessageResponse.forUser(addMessage(ticket, ticket.getUser(), false, content));
+    }
+
+    /** A photo or video as evidence, e.g. of a damaged item, optionally with a caption. */
+    @Transactional
+    public SupportMessageResponse sendAttachmentAsUser(Long userId, Long ticketId, MultipartFile file, String caption) {
+        SupportTicket ticket = loadOwn(userId, ticketId);
+        requireOpen(ticket);
+        String text = checkedCaption(caption);
+        StoredAttachment attachment = attachmentProcessor.store(ATTACHMENT_FOLDER, file);
+        return SupportMessageResponse.forUser(addMessage(ticket, ticket.getUser(), false, text, attachment));
     }
 
     @Transactional
@@ -143,6 +159,16 @@ public class SupportService {
     }
 
     @Transactional
+    public SupportMessageResponse sendAttachmentAsStaff(Long staffId, Long ticketId, MultipartFile file, String caption) {
+        SupportTicket ticket = load(ticketId);
+        requireOpen(ticket);
+        String text = checkedCaption(caption);
+        StoredAttachment attachment = attachmentProcessor.store(ATTACHMENT_FOLDER, file);
+        return SupportMessageResponse.forStaff(
+                addMessage(ticket, userRepository.getReferenceById(staffId), true, text, attachment));
+    }
+
+    @Transactional
     public void markReadByStaff(Long ticketId) {
         SupportTicket ticket = load(ticketId);
         messageRepository.findLatestId(ticketId).ifPresent(id -> ticket.markReadUpTo(true, id));
@@ -160,8 +186,16 @@ public class SupportService {
         if (text.isEmpty()) {
             throw ApiException.badRequest("Message must not be empty");
         }
+        return addMessage(ticket, sender, fromStaff, text, null);
+    }
+
+    private SupportMessage addMessage(SupportTicket ticket, User sender, boolean fromStaff, String text,
+            StoredAttachment attachment) {
         SupportMessage message = messageRepository.save(SupportMessage.builder()
-                .ticket(ticket).sender(sender).fromStaff(fromStaff).content(text).build());
+                .ticket(ticket).sender(sender).fromStaff(fromStaff).content(text)
+                .attachmentUrl(attachment == null ? null : attachment.url())
+                .attachmentType(attachment == null ? null : attachment.type())
+                .build());
         ticket.setLastMessageAt(Instant.now());
         // Your own message is never unread for your side
         ticket.markReadUpTo(fromStaff, message.getId());
@@ -181,6 +215,14 @@ public class SupportService {
     private List<SupportMessage> page(Long ticketId, Long beforeId, Integer size) {
         int limit = size == null ? DEFAULT_MESSAGES : Math.clamp(size, 1, MAX_MESSAGES);
         return messageRepository.findPage(ticketId, beforeId, PageRequest.of(0, limit));
+    }
+
+    private static String checkedCaption(String caption) {
+        String text = caption == null ? "" : caption.strip();
+        if (text.length() > MAX_TEXT_LENGTH) {
+            throw ApiException.badRequest("Caption can be at most " + MAX_TEXT_LENGTH + " characters");
+        }
+        return text;
     }
 
     private static void requireOpen(SupportTicket ticket) {
