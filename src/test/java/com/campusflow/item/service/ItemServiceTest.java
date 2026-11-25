@@ -24,6 +24,8 @@ import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.storage.StoredFileCleanup;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -53,6 +55,10 @@ class ItemServiceTest {
     private ApplicationEventPublisher events;
     @Mock
     private ItemFavoriteRepository favoriteRepository;
+    @Mock
+    private ContentFilter contentFilter;
+    @Mock
+    private AutoModerationService autoModeration;
     @InjectMocks
     private ItemService service;
 

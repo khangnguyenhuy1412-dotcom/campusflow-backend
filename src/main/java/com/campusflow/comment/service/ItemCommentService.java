@@ -13,6 +13,9 @@ import com.campusflow.item.entity.Item;
 import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.service.ItemService;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.moderation.service.AutoModerationService;
+import com.campusflow.moderation.service.ContentFilter;
+import com.campusflow.moderation.service.ContentFilter.Screening;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -42,6 +45,8 @@ public class ItemCommentService {
     private final UserRepository userRepository;
     private final BlockService blockService;
     private final ApplicationEventPublisher events;
+    private final ContentFilter contentFilter;
+    private final AutoModerationService autoModeration;
 
     /** Top-level comments newest first, each with all its replies (one query for the replies). */
     @Transactional(readOnly = true)
@@ -64,6 +69,7 @@ public class ItemCommentService {
             throw ApiException.conflict("This listing is closed for comments");
         }
         blockService.requireNoBlock(userId, item.getOwner().getId());
+        Screening screening = contentFilter.screen(request.content());
 
         ItemComment parent = null;
         if (request.parentId() != null) {
@@ -85,6 +91,7 @@ public class ItemCommentService {
                 .parent(parent)
                 .content(request.content().strip())
                 .build());
+        autoModeration.flagComment(comment, screening);
         events.publishEvent(new CommentCreatedEvent(comment));
         return CommentResponse.from(comment, List.of());
     }
