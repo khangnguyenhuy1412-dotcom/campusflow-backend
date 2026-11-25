@@ -25,6 +25,7 @@ import com.campusflow.user.dto.PublicProfileResponse;
 import com.campusflow.user.controller.UserController;
 import com.campusflow.user.dto.UserResponse;
 import com.campusflow.user.service.UserService;
+import com.campusflow.user.service.BadgeService;
 import com.campusflow.user.service.UserStatsService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,6 +81,9 @@ class SecurityConfigTest {
 
     @MockitoBean
     private UserStatsService userStatsService;
+
+    @MockitoBean
+    private BadgeService badgeService;
 
     @MockitoBean
     private AccountStatusService accountStatusService;
