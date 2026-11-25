@@ -310,6 +310,7 @@ public class ExchangeService {
     /** Marks an accepted deal as completed and both items as traded. */
     private void finish(ExchangeRequest request, Long actorId) {
         requireStatus(request, ExchangeStatus.ACCEPTED);
+        request.setCompletedAt(java.time.Instant.now());
         transition(request, ExchangeStatus.COMPLETED, ExchangeEventType.COMPLETED, actorId);
         markTraded(request.getItem());
         if (request.getOfferedItem() != null) {

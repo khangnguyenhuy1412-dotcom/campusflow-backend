@@ -51,10 +51,14 @@ public class AttachmentProcessor {
             if (file.getSize() > MAX_VIDEO_BYTES) {
                 throw ApiException.badRequest("Videos can be at most 20 MB");
             }
-            stored = new StoredAttachment(fileStorage.store(folder, readAll(file), videoExtension), AttachmentType.VIDEO);
+            byte[] content = readAll(file);
+            stored = new StoredAttachment(fileStorage.store(folder, content, videoExtension), AttachmentType.VIDEO,
+                    sha256(content), content.length);
         } else {
             ImageProcessor.ProcessedImage image = imageProcessor.processSingle(file, MAX_IMAGE_SIDE);
-            stored = new StoredAttachment(fileStorage.store(folder, image.content(), image.extension()), AttachmentType.IMAGE);
+            byte[] original = readAll(file);
+            stored = new StoredAttachment(fileStorage.store(folder, image.content(), image.extension()), AttachmentType.IMAGE,
+                    sha256(original), original.length);
         }
         storedFileCleanup.deleteOnRollback(List.of(stored.url()));
         return stored;
@@ -71,6 +75,15 @@ public class AttachmentProcessor {
             return new String(head, StandardCharsets.ISO_8859_1).contains("webm") ? "webm" : null;
         }
         return null;
+    }
+
+    /** Hex SHA-256: lets anyone check later that an evidence file is byte-for-byte the uploaded one. */
+    static String sha256(byte[] content) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
     }
 
     private static byte[] readHead(MultipartFile file) {

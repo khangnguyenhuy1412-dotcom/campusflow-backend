@@ -7,5 +7,7 @@ public enum ReportReason {
     INAPPROPRIATE,
     SPAM,
     HARASSMENT,
+    /** Counterfeit or fake branded goods. */
+    COUNTERFEIT,
     OTHER
 }
