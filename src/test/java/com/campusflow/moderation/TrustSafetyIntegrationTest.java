@@ -137,11 +137,13 @@ class TrustSafetyIntegrationTest extends IntegrationTest {
     void adminDashboardAndRoleManagement() throws Exception {
         TestUser admin = withRole(registerVerifiedUser("Admin"), Role.ADMIN);
         TestUser student = registerVerifiedUser("Student");
-        createItem(student, "Quạt bàn");
+        long itemId = createItem(student, "Quạt bàn");
+        mockMvc.perform(as(admin, get("/api/items/{id}", itemId))).andExpect(status().isOk());
 
         mockMvc.perform(as(admin, get("/api/admin/stats")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totals.users").isNumber())
+                .andExpect(jsonPath("$.topViewedItems[?(@.name == 'Quạt bàn')]").exists())
                 .andExpect(jsonPath("$.last30Days.length()").value(30))
                 .andExpect(jsonPath("$.itemsByStatus.AVAILABLE").isNumber());
         mockMvc.perform(as(admin, get("/api/admin/users").param("query", student.email())))

@@ -74,13 +74,14 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Auth | `POST /api/auth/register · login · refresh · logout · verify-email · resend-verification · forgot-password · reset-password` | Công khai |
 | Danh mục | `GET /api/categories` · `POST/PUT/DELETE /api/admin/categories` | Công khai · ADMIN |
 | Tin đăng | `GET /api/items` (tìm kiếm, lọc, sắp xếp) · `GET /api/items/{id}` | Công khai |
-| | `POST /api/items` · `PUT/DELETE /api/items/{id}` · `POST /{id}/hide · /{id}/show` | Đã xác thực email |
+| | `POST /api/items` · `PUT/DELETE /api/items/{id}` · `POST /{id}/hide · /{id}/show` · `POST /{id}/bump` (đẩy tin, 24 giờ/lần) | Đã xác thực email |
 | Hình ảnh | `POST /api/items/{id}/images` (multipart, tối đa 5) · `DELETE /{imageId}` · `PUT /{imageId}/primary` | Chủ tin đăng |
 | Trao đổi | `POST /api/exchange-requests` · `GET /sent · /received · /{id}` · `POST /{id}/accept · reject · cancel · complete` | Đã xác thực email |
 | Người dùng | `GET/PUT /api/users/me` · `POST /me/avatar` · `PUT /me/password` · `PUT /me/notification-settings` · `GET /me/items` | Đăng nhập |
 | | `GET /api/users/{id}` · `/{id}/items` · `/{id}/reviews` | Công khai (không có email/SĐT) |
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
+| Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
 | Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
 | Cần tìm | `GET /api/wanted-posts` · `/{id}` · `POST /api/wanted-posts` · `PUT /{id}` · `POST /{id}/close` · `POST /{id}/images` (tối đa 3 ảnh) · `DELETE /{id}/images/{imageId}` · `GET /{id}/matches` · `GET /api/users/me/wanted-posts` | Công khai (ghi: đã xác thực email) |

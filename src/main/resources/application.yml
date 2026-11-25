@@ -73,6 +73,11 @@ app:
     # Every night at 03:00 (Vietnam time): delete old read notifications, expired tokens and codes
     cron: ${HOUSEKEEPING_CRON:0 0 3 * * *}
     notification-retention: 90d
+  items:
+    # Available listings not posted, bumped or shown again for this long are hidden automatically
+    expire-after: ${ITEM_EXPIRE_AFTER:60d}
+    # How often an owner may bump a listing back to the top of "newest"
+    bump-cooldown: 24h
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
   storage:

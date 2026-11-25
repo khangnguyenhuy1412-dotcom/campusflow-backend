@@ -115,6 +115,14 @@ public final class NotificationMessages {
                 null, item, null);
     }
 
+    public static NotificationDraft forItemExpired(Item item, long days) {
+        return new NotificationDraft(item.getOwner(), NotificationType.ITEM_EXPIRED,
+                "Tin " + quote(item.getTitle()) + " đã tự ẩn",
+                "Tin đã " + days + " ngày không được làm mới nên được ẩn để trang chủ luôn có đồ còn dùng được. "
+                        + "Nếu món đồ vẫn còn, hãy mở tin và bấm \"Hiện\" để đăng lại.",
+                null, item, null);
+    }
+
     public static NotificationDraft forWantedMatch(WantedPost post, Item item) {
         return new NotificationDraft(post.getUser(), NotificationType.WANTED_MATCH,
                 "Có món phù hợp với tin “Cần tìm” của bạn",
