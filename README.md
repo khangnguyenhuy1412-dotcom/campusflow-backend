@@ -85,6 +85,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
 | Gợi ý giá · tin tương tự | `GET /api/items/price-suggestion?categoryId=&condition=` (trung vị, khoảng giữa, min/max) · `GET /api/items/{id}/similar` | Công khai |
+| Bằng chứng · khiếu nại | `POST/GET /api/exchange-requests/{id}/evidence` (ảnh/video + giờ server + SHA-256) · `POST/GET /{id}/dispute` (trong 3 ngày sau bàn giao) · `POST /{id}/dispute/response` · `POST /api/reports/{id}/evidence` · kiểm duyệt: `GET /api/moderation/disputes` · `/{id}` · `POST /{id}/resolve` | Người mua / người bán · MODERATOR, ADMIN |
 | Trả giá (tin bán) | `POST /api/exchange-requests` kèm `offerPrice` · `POST /{id}/counter-offer` · `POST /{id}/accept-offer` · `GET /{id}/offers` (tối đa 10 lượt, giá chốt dùng cho thanh toán) | Người mua / người bán |
 | Lọc từ khóa (admin) | `GET/POST /api/admin/banned-keywords` · `DELETE /{id}` (BLOCK: chặn khi đăng · FLAG: tự tạo báo cáo) | ADMIN |
 | Lịch hẹn bàn giao | `GET/PUT /api/exchange-requests/{id}/meetup` · `POST /{id}/meetup/confirm` · `GET /{id}/meetup-spots` · admin: `GET/POST /api/admin/meetup-spots` · `DELETE /{id}` (nhắc 60 phút trước giờ hẹn) | Người mua / người bán · ADMIN |
