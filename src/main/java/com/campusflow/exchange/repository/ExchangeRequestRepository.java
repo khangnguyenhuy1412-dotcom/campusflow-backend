@@ -50,4 +50,8 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
 
     @EntityGraph(attributePaths = {"item", "item.owner", "requester", "offeredItem"})
     List<ExchangeRequest> findByOfferedItemIdAndStatusIn(Long offeredItemId, Collection<ExchangeStatus> statuses);
+
+    long countByRequesterIdAndStatus(Long requesterId, ExchangeStatus status);
+
+    long countByItemOwnerIdAndStatus(Long ownerId, ExchangeStatus status);
 }

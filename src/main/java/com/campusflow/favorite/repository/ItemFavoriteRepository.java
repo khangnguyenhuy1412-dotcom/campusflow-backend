@@ -33,4 +33,8 @@ public interface ItemFavoriteRepository extends JpaRepository<ItemFavorite, Item
     long countByIdUserId(Long userId);
 
     long countByIdItemId(Long itemId);
+
+    /** How often the owner's (not deleted) listings were saved by others. */
+    @Query("select count(f) from ItemFavorite f where f.item.owner.id = :ownerId and f.item.status <> :deleted")
+    long countForOwner(@Param("ownerId") Long ownerId, @Param("deleted") ItemStatus deleted);
 }

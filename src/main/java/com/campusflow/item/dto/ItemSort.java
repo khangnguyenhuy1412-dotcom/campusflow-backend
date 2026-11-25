@@ -4,10 +4,11 @@ import org.springframework.data.domain.Sort;
 
 /** Whitelisted sort options, so clients cannot sort by arbitrary (or non-indexed) columns. */
 public enum ItemSort {
-    NEWEST(Sort.by(Sort.Direction.DESC, "createdAt")),
-    OLDEST(Sort.by(Sort.Direction.ASC, "createdAt")),
-    PRICE_ASC(Sort.by(Sort.Direction.ASC, "price").and(Sort.by(Sort.Direction.DESC, "createdAt"))),
-    PRICE_DESC(Sort.by(Sort.Direction.DESC, "price").and(Sort.by(Sort.Direction.DESC, "createdAt")));
+    /** Recently posted or bumped listings first. */
+    NEWEST(Sort.by(Sort.Direction.DESC, "bumpedAt")),
+    OLDEST(Sort.by(Sort.Direction.ASC, "bumpedAt")),
+    PRICE_ASC(Sort.by(Sort.Direction.ASC, "price").and(Sort.by(Sort.Direction.DESC, "bumpedAt"))),
+    PRICE_DESC(Sort.by(Sort.Direction.DESC, "price").and(Sort.by(Sort.Direction.DESC, "bumpedAt")));
 
     private final Sort sort;
 

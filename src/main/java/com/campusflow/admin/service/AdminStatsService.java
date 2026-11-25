@@ -62,6 +62,11 @@ public class AdminStatsService {
                 namedCounts("""
                         SELECT university, COUNT(*) FROM users WHERE university IS NOT NULL
                         GROUP BY university ORDER BY COUNT(*) DESC, university LIMIT %d
+                        """.formatted(TOP)),
+                namedCounts("""
+                        SELECT title, view_count FROM items
+                        WHERE status IN ('AVAILABLE', 'IN_TRANSACTION') AND view_count > 0
+                        ORDER BY view_count DESC, id DESC LIMIT %d
                         """.formatted(TOP)));
     }
 

@@ -24,7 +24,11 @@ public record ItemDetailResponse(
         CategoryResponse category,
         UserSummaryResponse owner,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Instant bumpedAt,
+        int viewCount,
+        /** How many students saved the listing; only filled in on the detail page, otherwise null. */
+        Long favoriteCount) {
 
     public static ItemDetailResponse from(Item item) {
         return new ItemDetailResponse(
@@ -41,6 +45,14 @@ public record ItemDetailResponse(
                 CategoryResponse.from(item.getCategory()),
                 UserSummaryResponse.from(item.getOwner()),
                 item.getCreatedAt(),
-                item.getUpdatedAt());
+                item.getUpdatedAt(),
+                item.getBumpedAt(),
+                item.getViewCount(),
+                null);
+    }
+
+    public ItemDetailResponse withFavoriteCount(long count) {
+        return new ItemDetailResponse(id, title, description, itemType, price, exchangePreference, condition, status,
+                location, images, category, owner, createdAt, updatedAt, bumpedAt, viewCount, count);
     }
 }
