@@ -80,6 +80,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Người dùng | `GET/PUT /api/users/me` · `POST /me/avatar` · `PUT /me/password` · `PUT /me/notification-settings` · `GET /me/items` | Đăng nhập |
 | | `GET /api/users/{id}` · `/{id}/items` · `/{id}/reviews` | Công khai (không có email/SĐT) |
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
+| Theo dõi người bán | `PUT/DELETE /api/users/{id}/follow` · `GET /api/users/me/following` · `/ids` (thông báo khi người đó đăng món mới) | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
 | Gợi ý giá · tin tương tự | `GET /api/items/price-suggestion?categoryId=&condition=` (trung vị, khoảng giữa, min/max) · `GET /api/items/{id}/similar` | Công khai |
