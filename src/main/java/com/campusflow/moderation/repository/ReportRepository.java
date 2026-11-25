@@ -42,6 +42,20 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             @Param("itemId") Long itemId, @Param("reviewId") Long reviewId, @Param("commentId") Long commentId,
             @Param("userId") Long userId);
 
+    /** An open automatic report about the same target already exists. */
+    @Query("""
+            select count(r) > 0 from Report r
+              left join r.targetItem i left join r.targetReview rv left join r.targetComment c
+            where r.automatic = true and r.status = com.campusflow.moderation.entity.ReportStatus.OPEN
+              and r.targetType = :targetType
+              and ((:itemId is not null and i.id = :itemId)
+                   or (:reviewId is not null and rv.id = :reviewId)
+                   or (:commentId is not null and c.id = :commentId)
+                   or (:itemId is null and :reviewId is null and :commentId is null and r.targetUser.id = :userId))
+            """)
+    boolean existsOpenAutomatic(@Param("targetType") ReportTargetType targetType, @Param("itemId") Long itemId,
+            @Param("reviewId") Long reviewId, @Param("commentId") Long commentId, @Param("userId") Long userId);
+
     /** Other open reports about the same thing, closed together when a moderator acts. */
     @Query("""
             select r from Report r

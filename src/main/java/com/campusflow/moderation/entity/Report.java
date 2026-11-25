@@ -40,9 +40,15 @@ public class Report {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "reporter_id", nullable = false)
+    /** Null for reports the system filed by itself (see {@link #automatic}). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reporter_id")
     private User reporter;
+
+    /** Filed by the keyword filter instead of a student. */
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean automatic = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "target_type", nullable = false)
