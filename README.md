@@ -82,6 +82,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
+| Gợi ý giá · tin tương tự | `GET /api/items/price-suggestion?categoryId=&condition=` (trung vị, khoảng giữa, min/max) · `GET /api/items/{id}/similar` | Công khai |
 | Trả giá (tin bán) | `POST /api/exchange-requests` kèm `offerPrice` · `POST /{id}/counter-offer` · `POST /{id}/accept-offer` · `GET /{id}/offers` (tối đa 10 lượt, giá chốt dùng cho thanh toán) | Người mua / người bán |
 | Lọc từ khóa (admin) | `GET/POST /api/admin/banned-keywords` · `DELETE /{id}` (BLOCK: chặn khi đăng · FLAG: tự tạo báo cáo) | ADMIN |
 | Thanh toán (giả lập, giữ tiền đến khi bàn giao) | `POST/GET /api/exchange-requests/{id}/payment` · `GET /api/payments/{txnRef}` · `POST /api/payments/{txnRef}/mock-result` · `GET /api/users/me/payments` | Người mua / người bán của giao dịch |
