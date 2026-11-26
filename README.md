@@ -81,6 +81,7 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | | `GET /api/users/{id}` · `/{id}/items` · `/{id}/reviews` | Công khai (không có email/SĐT) |
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
 | Huy hiệu uy tín | `GET /api/users/{id}/badges` (chỉ tính giao dịch đã xác nhận QR, cần nhiều người khác nhau) | Công khai |
+| Cần gấp ở trường | `GET/POST /api/urgent-requests` · `/mine` · `/spots` · `/{id}` · `POST /{id}/responses` · `/{id}/responses/{responseId}/choose` · `/{id}/cancel` (30–120 phút, tối đa 2 yêu cầu mở; đẩy realtime `/user/queue/urgent` cho người cùng trường đang online) | Đăng nhập (đăng/trả lời: đã xác thực email) |
 | Theo dõi người bán | `PUT/DELETE /api/users/{id}/follow` · `GET /api/users/me/following` · `/ids` (thông báo khi người đó đăng món mới) | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
