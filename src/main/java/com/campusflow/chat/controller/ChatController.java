@@ -2,6 +2,7 @@ package com.campusflow.chat.controller;
 
 import com.campusflow.chat.dto.ChatUnreadResponse;
 import com.campusflow.chat.dto.ConversationResponse;
+import com.campusflow.chat.dto.CounterpartSafetyResponse;
 import com.campusflow.chat.dto.MessageResponse;
 import com.campusflow.chat.dto.SendMessageRequest;
 import com.campusflow.chat.dto.StartConversationRequest;
@@ -91,6 +92,12 @@ public class ChatController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "content", required = false) String caption) {
         return chatService.sendAttachment(userId, id, file, caption);
+    }
+
+    @Operation(summary = "Trust signals about the other person (new account, QR-confirmed deals, reviews)")
+    @GetMapping("/{id}/safety")
+    public CounterpartSafetyResponse safety(@CurrentUserId Long userId, @PathVariable Long id) {
+        return chatService.counterpartSafety(userId, id);
     }
 
     @Operation(summary = "Mark all messages in a conversation as read")
