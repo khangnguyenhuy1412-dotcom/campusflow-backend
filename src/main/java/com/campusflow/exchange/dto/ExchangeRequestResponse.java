@@ -25,6 +25,8 @@ public record ExchangeRequestResponse(
         BigDecimal offerPrice,
         OfferParty offerBy,
         BigDecimal agreedPrice,
+        /** When the deal was completed; complaints are possible for 3 days after it. */
+        Instant completedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -44,6 +46,7 @@ public record ExchangeRequestResponse(
                 request.getOfferPrice(),
                 request.getOfferBy(),
                 request.getAgreedPrice(),
+                request.getCompletedAt(),
                 request.getCreatedAt(),
                 request.getUpdatedAt());
     }
