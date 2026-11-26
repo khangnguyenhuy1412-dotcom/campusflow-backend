@@ -171,6 +171,20 @@ public final class NotificationMessages {
                 null, request.getItem(), request);
     }
 
+    public static NotificationDraft forUrgentResponse(com.campusflow.urgent.entity.UrgentRequest request, User helper) {
+        return new NotificationDraft(request.getUser(), NotificationType.URGENT_RESPONSE,
+                helper.getFullName() + " có thể giúp bạn",
+                "Về yêu cầu cần gấp: " + quote(truncate(request.getContent(), 80)) + ". Mở để chọn người giúp.",
+                helper, null, null);
+    }
+
+    public static NotificationDraft forUrgentHelperChosen(com.campusflow.urgent.entity.UrgentRequest request) {
+        return new NotificationDraft(request.getHelper(), NotificationType.URGENT_HELPER_CHOSEN,
+                request.getUser().getFullName() + " đã chọn bạn giúp",
+                "Yêu cầu: " + quote(truncate(request.getContent(), 80)) + ". Mở để xem thông tin liên hệ và đến chỗ hẹn.",
+                request.getUser(), null, null);
+    }
+
     private static String vnd(java.math.BigDecimal amount) {
         return amount == null ? "" : java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN")).format(amount) + " đ";
     }
