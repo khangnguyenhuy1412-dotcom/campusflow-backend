@@ -82,6 +82,11 @@ app:
     # Both sides are reminded this long before a confirmed meeting
     remind-before: 60m
     reminder-check-every: 5m
+  ai:
+    # Optional: set ANTHROPIC_API_KEY to enable "Gợi ý bằng AI" on the listing form
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${AI_MODEL:claude-opus-5-5}
+    timeout: 25s
   payment:
     # Simulated gateway for the demo (no real money). Turn off when a real gateway is configured.
     mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
