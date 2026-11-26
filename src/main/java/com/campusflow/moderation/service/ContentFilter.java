@@ -92,6 +92,27 @@ public class ContentFilter {
         return flagged.isEmpty() ? Screening.CLEAN : new Screening(List.copyOf(flagged));
     }
 
+    /**
+     * Every keyword in the text, blocked or flagged, without refusing anything. Used for private
+     * chat, where messages are only annotated with a warning for the reader.
+     */
+    public List<Match> inspect(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        String accented = " " + normalise(text) + " ";
+        String unaccented = " " + stripAccents(accented) + " ";
+        List<Match> found = new ArrayList<>();
+        for (Compiled compiled : keywords()) {
+            if (compiled.accented().matcher(accented).find()
+                    || (compiled.unaccented() != null && compiled.unaccented().matcher(unaccented).find())) {
+                BannedKeyword keyword = compiled.keyword();
+                found.add(new Match(keyword.getPhrase(), keyword.getAction(), keyword.getReason()));
+            }
+        }
+        return found;
+    }
+
     /** Call after the keyword list changed on this instance. */
     public void reload() {
         snapshot = new Snapshot(compile(keywordRepository.findAll()), Instant.now());

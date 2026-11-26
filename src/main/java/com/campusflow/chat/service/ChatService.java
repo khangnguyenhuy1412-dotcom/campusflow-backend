@@ -19,7 +19,11 @@ import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.storage.AttachmentProcessor;
 import com.campusflow.storage.StoredAttachment;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.chat.dto.CounterpartSafetyResponse;
+import com.campusflow.exchange.repository.ExchangeRequestRepository;
+import com.campusflow.user.entity.User;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +53,8 @@ public class ChatService {
     private static final int PREVIEW_LENGTH = 200;
     private static final int MAX_TEXT_LENGTH = 2000;
     private static final String ATTACHMENT_FOLDER = "chat";
+    /** Accounts younger than this are pointed out in the chat. */
+    static final int NEW_ACCOUNT_DAYS = 14;
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -57,6 +63,8 @@ public class ChatService {
     private final ApplicationEventPublisher events;
     private final BlockService blockService;
     private final AttachmentProcessor attachmentProcessor;
+    private final ChatSafety chatSafety;
+    private final ExchangeRequestRepository exchangeRepository;
 
     /** Opens the buyer's conversation about an item, creating it on first contact. */
     @Transactional
@@ -100,7 +108,7 @@ public class ChatService {
         loadAsParticipant(userId, conversationId);
         int limit = size == null ? DEFAULT_MESSAGES : Math.clamp(size, 1, MAX_MESSAGES);
         return messageRepository.findPage(conversationId, beforeId, PageRequest.of(0, limit)).stream()
-                .map(MessageResponse::from)
+                .map(message -> MessageResponse.from(message, chatSafety.warningsFor(message.getContent())))
                 .toList();
     }
 
@@ -143,7 +151,7 @@ public class ChatService {
         // Your own message is never unread for you
         conversation.markReadUpTo(userId, message.getId());
 
-        MessageResponse response = MessageResponse.from(message);
+        MessageResponse response = MessageResponse.from(message, chatSafety.warningsFor(text));
         events.publishEvent(new ChatMessageSentEvent(response,
                 List.of(conversation.getBuyer().getId(), conversation.getSeller().getId())));
         return response;
@@ -154,6 +162,20 @@ public class ChatService {
         Conversation conversation = loadAsParticipant(userId, conversationId);
         messageRepository.findLatestId(conversationId)
                 .ifPresent(latestId -> conversation.markReadUpTo(userId, latestId));
+    }
+
+    /**
+     * What the viewer should know about the other person before trusting them: a very new account,
+     * or no deal yet that was confirmed with the meetup QR code.
+     */
+    @Transactional(readOnly = true)
+    public CounterpartSafetyResponse counterpartSafety(Long userId, Long conversationId) {
+        User other = loadAsParticipant(userId, conversationId).counterpartOf(userId);
+        boolean newAccount = other.getCreatedAt() != null
+                && other.getCreatedAt().isAfter(Instant.now().minus(NEW_ACCOUNT_DAYS, ChronoUnit.DAYS));
+        int verifiedDeals = exchangeRepository.findVerifiedDeals(other.getId()).size();
+        return new CounterpartSafetyResponse(newAccount, other.getCreatedAt(), verifiedDeals, other.getReviewCount(),
+                other.getReputationScore());
     }
 
     @Transactional(readOnly = true)
