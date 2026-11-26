@@ -20,6 +20,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select distinct u.id from User u join u.roles r where r.name in :roleNames and u.active = true")
     List<Long> findActiveIdsWithAnyRole(@Param("roleNames") Collection<String> roleNames);
 
+    /** Which of the given users are active students of a university (e.g. those online right now). */
+    @Query("select u.id from User u where u.university.id = :universityId and u.active = true and u.id in :ids")
+    List<Long> findActiveIdsInUniversity(@Param("universityId") Long universityId, @Param("ids") Collection<Long> ids);
+
     /**
      * Admin user search by email or name. {@code pattern} comes from SqlLike.contains (wildcards
      * escaped); null means all users. {@code active} null means both active and banned users.

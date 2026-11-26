@@ -39,7 +39,11 @@ public enum NotificationType {
     DISPUTE_OPENED(true),
     DISPUTE_RESPONDED(false),
     /** Emailed to both sides: the moderators decided a complaint. */
-    DISPUTE_RESOLVED(true);
+    DISPUTE_RESOLVED(true),
+    /** Someone offered help for the user's urgent request. */
+    URGENT_RESPONSE(false),
+    /** The requester picked the user as helper (contact details are now shared). */
+    URGENT_HELPER_CHOSEN(false);
 
     private final boolean emailed;
 

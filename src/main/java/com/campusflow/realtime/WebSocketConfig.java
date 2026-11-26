@@ -32,6 +32,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public static final String MESSAGES_QUEUE = "/queue/messages";
     public static final String NOTIFICATIONS_QUEUE = "/queue/notifications";
     public static final String SUPPORT_QUEUE = "/queue/support";
+    /** New "Cần gấp ở trường" requests of the user's university. */
+    public static final String URGENT_QUEUE = "/queue/urgent";
 
     private final StompAuthChannelInterceptor stompAuthChannelInterceptor;
     private final CorsProperties corsProperties;
