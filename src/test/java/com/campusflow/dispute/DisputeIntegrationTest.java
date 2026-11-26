@@ -56,7 +56,10 @@ class DisputeIntegrationTest extends IntegrationTest {
     }
 
     private void complete(Deal deal) throws Exception {
-        mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/complete", deal.requestId()))).andExpect(status().isOk());
+        // The web app needs completedAt to show the 3-day complaint window
+        mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/complete", deal.requestId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedAt").isNotEmpty());
     }
 
     @Test
