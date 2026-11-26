@@ -62,7 +62,8 @@ public class SecurityConfig {
             "/api/conversations/**",
             "/api/reports/**",
             "/api/wanted-posts/**",
-            "/api/reviews/**"
+            "/api/reviews/**",
+            "/api/ai/listing-suggestion"
     };
 
     @Bean
