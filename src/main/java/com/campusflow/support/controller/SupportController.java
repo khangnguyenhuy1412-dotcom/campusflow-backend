@@ -40,7 +40,8 @@ public class SupportController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TicketResponse open(@CurrentUserId Long userId, @Valid @RequestBody OpenTicketRequest request) {
-        return supportService.openByUser(userId, request.subject(), request.message(), request.relatedReportId());
+        return supportService.openByUser(userId, request.subject(), request.message(), request.relatedReportId(),
+                request.relatedDisputeId());
     }
 
     @Operation(summary = "Your tickets, most recently active first")

@@ -15,7 +15,9 @@ import com.campusflow.review.entity.Review;
 import com.campusflow.review.repository.ReviewRepository;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
+import com.campusflow.moderation.event.StaffAlertEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,7 @@ public class ReportService {
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
     private final ItemCommentRepository commentRepository;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public MyReportResponse create(Long userId, CreateReportRequest request) {
@@ -84,6 +87,7 @@ public class ReportService {
                 .reason(request.reason())
                 .details(request.details() == null || request.details().isBlank() ? null : request.details().strip())
                 .build());
+        events.publishEvent(new StaffAlertEvent("REPORT", report.getId(), request.targetType() + " reported: " + request.reason()));
         return MyReportResponse.from(report);
     }
 }
