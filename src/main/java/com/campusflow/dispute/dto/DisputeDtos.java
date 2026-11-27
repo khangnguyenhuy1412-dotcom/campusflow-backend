@@ -26,6 +26,14 @@ public final class DisputeDtos {
     public record SellerResponseRequest(@NotBlank @Size(min = 5, max = 2000) String response) {
     }
 
+    /**
+     * One message of the buyer-seller chat about the disputed deal, shown read-only to staff.
+     * @param party BUYER or SELLER
+     */
+    public record DealChatMessage(Long id, String party, String senderName, String content, String attachmentUrl,
+            AttachmentType attachmentType, Instant createdAt) {
+    }
+
     public record ResolveDisputeRequest(@NotNull Boolean buyerWins, @Size(max = 1000) String note) {
     }
 

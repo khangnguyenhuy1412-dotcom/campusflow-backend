@@ -24,6 +24,10 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     List<Message> findPage(@Param("conversationId") Long conversationId, @Param("beforeId") Long beforeId,
             Pageable pageable);
 
+    /** Oldest first, for reading a whole conversation (e.g. by staff deciding a complaint). */
+    @EntityGraph(attributePaths = "sender")
+    List<Message> findByConversationIdOrderByIdAsc(Long conversationId, Pageable pageable);
+
     @Query("select max(m.id) from Message m where m.conversation.id = :conversationId")
     Optional<Long> findLatestId(@Param("conversationId") Long conversationId);
 }

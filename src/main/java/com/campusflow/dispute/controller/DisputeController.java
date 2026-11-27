@@ -2,6 +2,7 @@ package com.campusflow.dispute.controller;
 
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.web.CurrentUserId;
+import com.campusflow.dispute.dto.DisputeDtos.DealChatMessage;
 import com.campusflow.dispute.dto.DisputeDtos.DisputeResponse;
 import com.campusflow.dispute.dto.DisputeDtos.EvidenceResponse;
 import com.campusflow.dispute.dto.DisputeDtos.OpenDisputeRequest;
@@ -11,6 +12,8 @@ import com.campusflow.dispute.entity.DisputeStatus;
 import com.campusflow.dispute.service.DisputeService;
 import com.campusflow.ratelimit.RateLimit;
 import com.campusflow.ratelimit.RateLimitPolicy;
+import com.campusflow.support.dto.TicketResponse;
+import com.campusflow.support.service.SupportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,6 +38,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class DisputeController {
 
     private final DisputeService disputeService;
+    private final SupportService supportService;
 
     @Operation(summary = "Attach a packing/hand-over/unboxing photo or video to a deal (either side, max 5 each)")
     @RateLimit(policy = RateLimitPolicy.UPLOAD, key = RateLimit.Key.USER)
@@ -97,6 +101,19 @@ public class DisputeController {
     @GetMapping("/api/moderation/disputes/{id}")
     public DisputeResponse detail(@PathVariable Long id) {
         return disputeService.getForStaff(id);
+    }
+
+    @Operation(summary = "Moderators: the buyer-seller chat about this deal (read-only, written to the audit log)")
+    @GetMapping("/api/moderation/disputes/{id}/chat")
+    public List<DealChatMessage> dealChat(@CurrentUserId Long staffId, @PathVariable Long id) {
+        return disputeService.dealChat(staffId, id);
+    }
+
+    @Operation(summary = "Moderators: support conversations about this complaint (usually one per side)")
+    @GetMapping("/api/moderation/disputes/{id}/tickets")
+    public List<TicketResponse> tickets(@PathVariable Long id) {
+        disputeService.getForStaff(id);
+        return supportService.ticketsForDispute(id);
     }
 
     @Operation(summary = "Moderators: decide for the buyer or the seller")
