@@ -141,6 +141,10 @@ Job dọn dẹp chạy lúc 03:00 mỗi đêm: xóa thông báo đã đọc quá
   "Ban quản trị CampusFlow", không lộ danh tính kiểm duyệt viên. Tin nhắn đẩy realtime qua `/user/queue/support`,
   người dùng nhận thông báo + email khi ban quản trị trả lời.
 - Mọi thao tác kiểm duyệt / quản trị được ghi vào **nhật ký (audit log)**.
+- **Admin chỉ quản trị, không mua bán**: tài khoản `ROLE_ADMIN` bị từ chối (403) mọi thao tác mua bán — đăng tin, gửi yêu cầu,
+  nhắn tin, bình luận, lưu tin, theo dõi, cần gấp, báo cáo… (`AdminTradingFilter`); vẫn xem được mọi trang để kiểm duyệt.
+- **Không tự xử vụ của mình**: kiểm duyệt viên / admin không được phân xử khiếu nại về giao dịch của chính mình, hay báo cáo
+  do mình gửi hoặc nhắm vào mình — phải để người khác trong ban quản trị xử lý.
 - Tài khoản ADMIN đầu tiên được cấp trực tiếp trong CSDL:
   `INSERT INTO user_roles (user_id, role_id) SELECT <id>, id FROM roles WHERE name = 'ROLE_ADMIN';`
 

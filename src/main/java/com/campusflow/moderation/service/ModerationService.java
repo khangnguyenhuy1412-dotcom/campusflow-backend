@@ -75,6 +75,7 @@ public class ModerationService {
     @Transactional
     public ReportDetailResponse resolve(Long moderatorId, Long reportId, ResolveReportRequest request) {
         Report report = getOpenReport(reportId);
+        requireUninvolved(moderatorId, report);
         switch (request.action()) {
             case NONE -> { }
             case REMOVE_ITEM -> {
@@ -119,10 +120,18 @@ public class ModerationService {
     @Transactional
     public ReportDetailResponse dismiss(Long moderatorId, Long reportId, String note) {
         Report report = getOpenReport(reportId);
+        requireUninvolved(moderatorId, report);
         report.close(ReportStatus.DISMISSED, ModerationAction.NONE, note, userRepository.getReferenceById(moderatorId));
         events.publishEvent(new ReportHandledEvent(report));
         auditService.record(moderatorId, AuditAction.REPORT_DISMISSED, "REPORT", report.getId(), note);
         return ReportDetailResponse.from(report);
+    }
+
+    /** A moderator who filed the report or is its target must leave the decision to someone else. */
+    private static void requireUninvolved(Long moderatorId, Report report) {
+        if (report.getReporter().getId().equals(moderatorId) || report.getTargetUser().getId().equals(moderatorId)) {
+            throw ApiException.forbidden("You cannot decide a report that involves you");
+        }
     }
 
     /** Takes a listing off the marketplace, ends its open deals and tells the owner why. */
