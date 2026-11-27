@@ -181,6 +181,11 @@ public class DisputeService {
         if (!dispute.isOpen()) {
             throw ApiException.conflict("This complaint has already been decided");
         }
+        ExchangeRequest deal = dispute.getExchangeRequest();
+        if (deal.getRequester().getId().equals(staffId) || deal.getOwner().getId().equals(staffId)) {
+            // Nobody judges their own case: another staff member has to decide it
+            throw ApiException.forbidden("You cannot decide a complaint about your own deal");
+        }
         dispute.setStatus(buyerWins ? DisputeStatus.RESOLVED_FOR_BUYER : DisputeStatus.RESOLVED_FOR_SELLER);
         dispute.setResolutionNote(note == null || note.isBlank() ? null : note.strip());
         dispute.setResolvedBy(userRepository.getReferenceById(staffId));

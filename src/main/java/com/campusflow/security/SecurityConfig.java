@@ -97,7 +97,9 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityErrorHandler))
                 // Valid token but banned account: refuse immediately instead of waiting for token expiry
                 .addFilterAfter(new ActiveAccountFilter(accountStatusService, securityErrorHandler),
-                        BearerTokenAuthenticationFilter.class);
+                        BearerTokenAuthenticationFilter.class)
+                // Admins manage the marketplace but do not trade on it
+                .addFilterAfter(new AdminTradingFilter(securityErrorHandler), ActiveAccountFilter.class);
         return http.build();
     }
 

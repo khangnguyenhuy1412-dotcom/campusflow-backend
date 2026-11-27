@@ -1,6 +1,7 @@
 package com.campusflow.common.exception;
 
 import com.campusflow.ratelimit.RateLimitExceededException;
+import com.campusflow.security.AdminTradingFilter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -50,7 +51,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "You do not have permission to access this resource");
+        String detail = ex instanceof AdminTradingFilter.AdminTradingDeniedException
+                ? ex.getMessage()
+                : "You do not have permission to access this resource";
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
     }
 
     @ExceptionHandler(RateLimitExceededException.class)
