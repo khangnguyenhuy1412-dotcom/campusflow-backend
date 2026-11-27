@@ -1,6 +1,8 @@
 # CampusFlow Backend 🎓📦
 
 > Nền tảng trao đổi và thanh lý đồ dùng học tập, vật dụng đời sống dành cho sinh viên.
+>
+> 👉 **Mới clone về?** Kéo xuống mục **🚀 Hướng dẫn cài đặt & chạy trên máy mới** — làm theo từng bước là chạy được cả backend lẫn frontend. Gặp lỗi xem mục **🧯 Lỗi thường gặp**.
 
 ---
 
@@ -18,6 +20,8 @@ Hệ thống hỗ trợ 3 hình thức: **Cho tặng (0đ)**, **Trao đổi ngan
 ## 🛠 Tech Stack
 
 - **Ngôn ngữ & Framework**: Java 21, Spring Boot 4.x
+- **Realtime**: WebSocket (STOMP) · **Migration**: Flyway · **Kiểm thử**: JUnit 5, Testcontainers, JaCoCo, k6
+- **Frontend**: repo riêng [campusflow-frontend](https://github.com/khangnguyenhuy1412-dotcom/campusflow-frontend) (React 19 + Vite + TypeScript)
 - **Bảo mật**: Spring Security 7, JWT (OAuth2 Resource Server, HS256) + Refresh Token
 - **Cơ sở dữ liệu**: MySQL 8.x
 - **ORM & Data Access**: Spring Data JPA / Hibernate
@@ -184,55 +188,203 @@ Vượt giới hạn → `429 Too Many Requests` kèm header `Retry-After` (giâ
 
 ---
 
-## 🚀 Khởi chạy dự án cục bộ (Local Development)
+## 🚀 Hướng dẫn cài đặt & chạy trên máy mới (từng bước)
 
-### 1. Yêu cầu hệ thống
-- JDK 21 trở lên
-- Docker Desktop & Docker Compose
-- Maven (hoặc dùng `./mvnw`)
+> Dành cho thành viên mới clone dự án về. Làm lần lượt từ bước 0 đến bước 7 là chạy được cả **backend + frontend**.
+> Thời gian lần đầu: khoảng 15–20 phút (phần lớn là tải Docker image và thư viện Maven/npm).
 
-### 2. Cấu hình biến môi trường
+### Bước 0. Cài phần mềm cần thiết
+
+| Phần mềm | Phiên bản | Ghi chú / Kiểm tra |
+|---|---|---|
+| **Git** | bất kỳ | `git --version` |
+| **JDK** | **21** (bắt buộc đúng 21 trở lên) | `java -version`. Khuyên dùng [Microsoft Build of OpenJDK 21](https://learn.microsoft.com/java/openjdk/download) hoặc Temurin 21 |
+| **Docker Desktop** | bản mới | Phải **mở Docker Desktop và đợi báo "Engine running"** trước khi chạy lệnh `docker` |
+| **Node.js** | **22 LTS** (≥ 22.12) | `node -v` — chỉ cần cho frontend |
+| IDE (tùy chọn) | IntelliJ IDEA / VS Code | Bật hỗ trợ **Lombok** (IntelliJ: *Settings → Build → Compiler → Annotation Processors → Enable*) |
+
+> Không cần cài Maven (dùng `mvnw` có sẵn) và **không cần cài MySQL** (chạy trong Docker).
+
+### Bước 1. Clone mã nguồn
+
+Hai repo nằm **cạnh nhau** trong cùng một thư mục:
+
 ```bash
-cp .env.example .env
+mkdir campusflow && cd campusflow
+
+git clone https://github.com/khangnguyenhuy1412-dotcom/campusflow-backend.git
+git clone https://github.com/khangnguyenhuy1412-dotcom/campusflow-frontend.git
+
+cd campusflow-backend
+git checkout develop        # ⚠️ code mới nhất nằm ở develop, không phải main
 ```
-Bắt buộc đặt `JWT_SECRET` (tối thiểu 32 ký tự), ví dụ: `openssl rand -base64 48`. File `.env` được Spring Boot tự động nạp khi chạy cục bộ.
 
-### 3. Khởi động Cơ sở dữ liệu & Mail (Docker)
+Kết quả:
+```
+campusflow/
+├── campusflow-backend/    (Spring Boot - cổng 8080)
+└── campusflow-frontend/   (React + Vite - cổng 5173)
+```
+
+### Bước 2. Tạo file `.env` cho backend
+
+File `.env` chứa mật khẩu/secret nên **không có trên GitHub** — mỗi người tự tạo từ file mẫu:
+
 ```bash
+# trong thư mục campusflow-backend
+cp .env.example .env          # Windows CMD: copy .env.example .env
+```
+
+Mở `.env` và sửa các dòng sau (`JWT_SECRET` là **bắt buộc**, hai mật khẩu DB nên đổi):
+
+| Biến | Đặt thành | Cách tạo |
+|---|---|---|
+| `JWT_SECRET` | chuỗi ngẫu nhiên **≥ 32 ký tự** | Git Bash / macOS / Linux: `openssl rand -base64 48`<br>PowerShell: `[Convert]::ToBase64String((1..48 \| % {Get-Random -Max 256}))` |
+| `DB_PASSWORD` | mật khẩu tùy ý, vd. `campusflow123` | MySQL trong Docker sẽ được tạo với mật khẩu này |
+| `DB_ROOT_PASSWORD` | mật khẩu tùy ý, vd. `root123` | Mật khẩu root của MySQL trong Docker |
+
+Các biến còn lại **giữ nguyên mặc định** là chạy được. Một số biến hay cần đổi:
+
+| Biến | Mặc định | Khi nào đổi |
+|---|---|---|
+| `DB_PORT` | `3306` | Máy đã cài MySQL sẵn / cổng 3306 bị chiếm → đổi thành `3308` (xem mục Lỗi thường gặp) |
+| `PMA_PORT` | `8088` | Cổng phpMyAdmin bị chiếm |
+| `SERVER_PORT` | `8080` | Cổng 8080 bị chiếm (nhớ đặt `BACKEND_URL` cho frontend, xem bước 6) |
+| `STUDENT_EMAIL_DOMAINS` | `edu.vn` | Tên miền email được phép đăng ký |
+| `ANTHROPIC_API_KEY` | trống | Muốn dùng nút **"Gợi ý bằng AI"** → dùng key **của riêng bạn**. Để trống thì nút AI tự ẩn |
+| `STORAGE_TYPE` | `local` | Chỉ đổi sang `cloudinary` khi deploy |
+
+> ⚠️ Nếu đã chạy `docker compose up` rồi mới đổi `DB_PASSWORD`, MySQL **không** tự đổi mật khẩu theo.
+> Cần xóa dữ liệu cũ: `docker compose down -v` rồi `docker compose up -d` lại (mất dữ liệu local).
+
+### Bước 3. Khởi động MySQL + Mailpit + phpMyAdmin (Docker)
+
+```bash
+# trong thư mục campusflow-backend, Docker Desktop đang chạy
 docker compose up -d
+docker compose ps          # đợi campusflow-mysql báo (healthy)
 ```
-- MySQL: cổng `DB_PORT` (mặc định 3306), phpMyAdmin: http://localhost:8088
-- Mailpit (hộp thư giả lập): http://localhost:8025 — mọi email (mã xác thực sinh viên) đều hiện ở đây, không gửi ra ngoài.
 
-### 4. Khởi chạy Backend
+| Dịch vụ | Địa chỉ | Dùng để |
+|---|---|---|
+| MySQL | `localhost:${DB_PORT}` (mặc định 3306) | CSDL `campusflow_db` |
+| phpMyAdmin | http://localhost:8088 | Xem/sửa dữ liệu (đăng nhập bằng `DB_USER` / `DB_PASSWORD`) |
+| **Mailpit** | http://localhost:8025 | **Hộp thư giả lập** — mọi email (mã xác thực 6 số, quên mật khẩu) hiện ở đây, không gửi ra ngoài |
+
+### Bước 4. Chạy backend
+
 ```bash
-# Windows
+# Windows (PowerShell / CMD)
 .\mvnw.cmd spring-boot:run
 
-# Linux / MacOS
+# Git Bash / macOS / Linux
 ./mvnw spring-boot:run
 ```
 
-### 5. Lưu trữ ảnh
-- Mặc định (`STORAGE_TYPE=local`): ảnh lưu trong thư mục `uploads/`, phục vụ tại `/uploads/**`.
+- Lần đầu Maven tải thư viện nên hơi lâu (vài phút).
+- **Flyway tự tạo toàn bộ bảng** và dữ liệu nền (danh mục, trường đại học, quyền) từ `src/main/resources/db/migration` — không cần import SQL bằng tay.
+- Chạy thành công khi thấy dòng: `Started CampusflowBackendApplication in ... seconds`.
+
+Kiểm tra nhanh:
+| Mở | Kết quả mong đợi |
+|---|---|
+| http://localhost:8080/actuator/health | `{"status":"UP"}` |
+| http://localhost:8080/api/categories | Danh sách danh mục (JSON) |
+| http://localhost:8080/swagger-ui.html | Trang tài liệu API |
+
+> Chạy từ IntelliJ: mở `CampusflowBackendApplication` → Run. Đảm bảo *Project SDK* là **21**.
+> File `.env` được ứng dụng tự đọc, không cần cấu hình thêm.
+
+### Bước 5. Chạy frontend
+
+Mở **terminal thứ hai** (giữ backend đang chạy):
+
+```bash
+cd ../campusflow-frontend
+npm install          # lần đầu
+npm run dev
+```
+
+Mở **http://localhost:5173**. Frontend tự chuyển tiếp `/api`, `/uploads`, `/ws` sang backend `localhost:8080`
+nên **không cần file `.env` cho frontend** khi chạy local. Chi tiết xem README của repo frontend.
+
+### Bước 6. Tạo tài khoản & cấp quyền admin
+
+CSDL mới **chưa có tài khoản nào**. Tạo như sau:
+
+1. Vào http://localhost:5173 → **Đăng ký** bằng một email có đuôi `.edu.vn` (email không cần có thật, vd. `admin@hcmus.edu.vn`).
+2. Mở **Mailpit** http://localhost:8025 → mở thư mới nhất → lấy **mã 6 số** → nhập vào trang xác thực.
+3. Lặp lại để tạo thêm tài khoản sinh viên thứ hai (vd. `sinhvien@hcmus.edu.vn`) — cần 2 người để thử chat, giao dịch.
+4. **Cấp quyền ADMIN** (không có API nào tự nâng quyền, để bảo mật): vào phpMyAdmin http://localhost:8088 →
+   chọn `campusflow_db` → tab **SQL** → chạy:
+   ```sql
+   INSERT INTO user_roles (user_id, role_id)
+   SELECT u.id, r.id FROM users u, roles r
+   WHERE u.email = 'admin@hcmus.edu.vn' AND r.name = 'ROLE_ADMIN';
+   ```
+5. **Đăng xuất và đăng nhập lại** tài khoản đó → menu có mục **Quản trị** (`/admin`).
+
+> Mẹo thử 2 tài khoản cùng lúc: một tài khoản ở cửa sổ thường, tài khoản kia ở **cửa sổ ẩn danh**.
+
+### Bước 7. Chạy kiểm thử
+
+```bash
+.\mvnw.cmd test            # Windows    |   ./mvnw test   (Git Bash / macOS / Linux)
+.\mvnw.cmd verify          # test + báo cáo độ phủ JaCoCo: target/site/jacoco/index.html
+```
+- **Unit test**: kiểm tra quy tắc nghiệp vụ từng service (không cần CSDL).
+- **Integration test** (`*IntegrationTest`): chạy cả ứng dụng với MySQL thật trong Docker (Testcontainers) —
+  cần Docker Desktop đang chạy; không có Docker thì các test này **tự bỏ qua** (không báo lỗi).
+- **CI**: GitHub Actions (`.github/workflows/ci.yml`) chạy toàn bộ test cho mỗi push / pull request vào `main`, `develop`.
+- **Load test** (k6): xem [load-tests/README.md](load-tests/README.md).
+
+---
+
+## 🧯 Lỗi thường gặp
+
+| Triệu chứng | Nguyên nhân | Cách sửa |
+|---|---|---|
+| `release version 21 not supported` / `invalid target release: 21` | Maven đang dùng JDK cũ (17, 20...) | Cài JDK 21 và trỏ `JAVA_HOME` tới nó. Git Bash: `export JAVA_HOME="/c/Program Files/Microsoft/jdk-21..."` trước khi chạy `./mvnw` |
+| `Bind for 0.0.0.0:3306 failed: port is already allocated` | Máy đã có MySQL khác chiếm cổng 3306 | Đặt `DB_PORT=3308` trong `.env` → `docker compose up -d` lại |
+| `Communications link failure` / `Connection refused` khi chạy backend | MySQL chưa chạy hoặc chưa `healthy` | Mở Docker Desktop, `docker compose ps`, đợi `(healthy)` rồi chạy lại |
+| `Access denied for user 'campusflow_user'` | Đổi `DB_PASSWORD` sau khi MySQL đã được tạo | `docker compose down -v` rồi `docker compose up -d` (xóa dữ liệu local) |
+| `error during connect ... dockerDesktopLinuxEngine` | Docker Desktop chưa mở | Mở Docker Desktop, đợi "Engine running" |
+| `JWT_SECRET must be set and at least 32 bytes long` | Chưa đặt `JWT_SECRET` hoặc quá ngắn | Xem bước 2 |
+| `Validate failed: Migrations have failed validation` / `checksum mismatch` | Ai đó **sửa migration đã chạy** | Không sửa file `V*__*.sql` cũ — tạo migration mới. Ở máy local có thể `docker compose down -v` để làm lại CSDL |
+| `Port 8080 was already in use` | Backend cũ còn chạy / app khác | Tắt tiến trình cũ, hoặc đổi `SERVER_PORT` và chạy frontend với `BACKEND_URL=http://localhost:<cổng>` |
+| Không nhận được mã xác thực | Email đi vào Mailpit, không phải Gmail | Mở http://localhost:8025 |
+| Đăng ký báo email không hợp lệ | Email không có đuôi `.edu.vn` | Dùng email dạng `ten@truong.edu.vn` |
+| Frontend báo lỗi mạng / 502 | Backend chưa chạy | Chạy bước 4 trước, rồi tải lại trang |
+| Lỗi Lombok trong IDE (không thấy getter/builder) | IDE chưa bật annotation processing | Cài plugin Lombok, bật *Annotation Processors* |
+
+---
+
+## 🤝 Quy trình làm việc nhóm
+
+```bash
+git checkout develop && git pull                 # luôn bắt đầu từ develop mới nhất
+git checkout -b feature/ten-tinh-nang            # mỗi tính năng một nhánh
+# ... code + viết test ...
+.\mvnw.cmd verify                                # đảm bảo test xanh trước khi push
+git add <file> && git commit -m "feat(scope): mô tả ngắn"
+git push -u origin feature/ten-tinh-nang         # rồi mở Pull Request vào develop trên GitHub
+```
+
+- **Không commit file `.env`**, ảnh trong `uploads/`, thư mục `target/` (đã có trong `.gitignore`).
+- **Không sửa migration Flyway đã có** (`V1`…`Vn`) — thay đổi CSDL luôn bằng file mới `V<n+1>__mo_ta.sql`.
+- Thêm loại thông báo mới (`NotificationType`) phải kèm migration mở rộng ENUM cột `notifications.type`.
+- Endpoint mới cần đăng nhập/xác thực email: khai báo trong `SecurityConfig` (`PUBLIC_GET_ENDPOINTS`, `VERIFIED_WRITE_ENDPOINTS`).
+
+## 🖼 Lưu trữ ảnh
+- Mặc định (`STORAGE_TYPE=local`): ảnh lưu trong thư mục `uploads/`, phục vụ tại `/uploads/**` (mỗi máy có ảnh riêng, không đồng bộ qua Git).
 - Production nên dùng `STORAGE_TYPE=cloudinary` + `CLOUDINARY_URL` (ảnh qua CDN, không mất khi deploy lại).
   Ảnh luôn được kiểm tra, resize và xóa metadata (GPS) trước khi lưu, dù dùng loại lưu trữ nào.
 
-### 6. Triển khai
+## 🌐 Triển khai
 Xem **[DEPLOYMENT.md](DEPLOYMENT.md)**: biến môi trường, Docker Compose cho VPS, Render/Railway, tạo admin đầu tiên,
 checklist an toàn. Health check: `GET /actuator/health`.
-
-### 7. Chạy kiểm thử
-```bash
-./mvnw test        # Windows: .\mvnw.cmd test
-```
-- **Unit test**: kiểm tra quy tắc nghiệp vụ từng service (không cần CSDL).
-- **Integration test** (`*IntegrationTest`): chạy toàn bộ ứng dụng với MySQL thật trong Docker (Testcontainers) —
-  cần Docker Desktop đang chạy; nếu không có Docker các test này tự động được bỏ qua.
-- **CI**: GitHub Actions (`.github/workflows/ci.yml`) chạy toàn bộ test cho mỗi push / pull request vào `main`, `develop`.
 
 ---
 
 ## 👥 Đội ngũ phát triển
 - Dự án CampusFlow Team
-
