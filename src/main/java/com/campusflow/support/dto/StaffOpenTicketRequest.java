@@ -9,5 +9,6 @@ public record StaffOpenTicketRequest(
         @NotNull Long userId,
         @NotBlank @Size(max = 200) String subject,
         @NotBlank @Size(max = 2000) String message,
-        Long relatedReportId) {
+        Long relatedReportId,
+        Long relatedDisputeId) {
 }

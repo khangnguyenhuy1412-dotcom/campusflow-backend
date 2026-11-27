@@ -3,6 +3,8 @@ package com.campusflow.support.service;
 import com.campusflow.common.dto.PageQuery;
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.exception.ApiException;
+import com.campusflow.dispute.entity.Dispute;
+import com.campusflow.dispute.repository.DisputeRepository;
 import com.campusflow.moderation.entity.Report;
 import com.campusflow.moderation.repository.ReportRepository;
 import com.campusflow.storage.AttachmentProcessor;
@@ -50,6 +52,7 @@ public class SupportService {
     private final SupportTicketRepository ticketRepository;
     private final SupportMessageRepository messageRepository;
     private final ReportRepository reportRepository;
+    private final DisputeRepository disputeRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
     private final AttachmentProcessor attachmentProcessor;
@@ -57,7 +60,21 @@ public class SupportService {
     // ------------------------------------------------------------------ user side
 
     @Transactional
-    public TicketResponse openByUser(Long userId, String subject, String message, Long relatedReportId) {
+    public TicketResponse openByUser(Long userId, String subject, String message, Long relatedReportId,
+            Long relatedDisputeId) {
+        // Users may only link a complaint about a deal they took part in
+        Dispute dispute = relatedDisputeId == null ? null : disputeRepository.findWithDetailsById(relatedDisputeId)
+                .filter(found -> found.getExchangeRequest().isRequester(userId) || found.getExchangeRequest().isOwner(userId))
+                .orElseThrow(() -> ApiException.notFound("Complaint not found"));
+        if (dispute != null) {
+            // A second message about the same complaint joins the open conversation instead of a new one
+            var existing = ticketRepository.findFirstByUserIdAndRelatedDisputeIdAndStatusOrderByIdDesc(
+                    userId, dispute.getId(), TicketStatus.OPEN);
+            if (existing.isPresent()) {
+                addMessage(existing.get(), existing.get().getUser(), false, message);
+                return TicketResponse.from(existing.get(), 0);
+            }
+        }
         if (ticketRepository.countByUserIdAndStatus(userId, TicketStatus.OPEN) >= MAX_OPEN_TICKETS_PER_USER) {
             throw ApiException.conflict("You can have at most " + MAX_OPEN_TICKETS_PER_USER
                     + " open tickets; close one or add to an existing ticket");
@@ -69,7 +86,7 @@ public class SupportService {
                         || found.getTargetUser().getId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Report not found"));
         SupportTicket ticket = ticketRepository.save(SupportTicket.builder()
-                .user(user).subject(subject.strip()).relatedReport(report).build());
+                .user(user).subject(subject.strip()).relatedReport(report).relatedDispute(dispute).build());
         addMessage(ticket, user, false, message);
         return TicketResponse.from(ticket, 0);
     }
@@ -124,12 +141,28 @@ public class SupportService {
 
     /** Staff contact a user first, e.g. to hear their side before deciding on a disputed review. */
     @Transactional
-    public TicketResponse openByStaff(Long staffId, Long userId, String subject, String message, Long relatedReportId) {
+    public TicketResponse openByStaff(Long staffId, Long userId, String subject, String message, Long relatedReportId,
+            Long relatedDisputeId) {
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
         Report report = relatedReportId == null ? null : reportRepository.findById(relatedReportId)
                 .orElseThrow(() -> ApiException.notFound("Report not found"));
+        Dispute dispute = null;
+        if (relatedDisputeId != null) {
+            dispute = disputeRepository.findWithDetailsById(relatedDisputeId)
+                    .orElseThrow(() -> ApiException.notFound("Complaint not found"));
+            if (!dispute.getExchangeRequest().isRequester(userId) && !dispute.getExchangeRequest().isOwner(userId)) {
+                throw ApiException.badRequest("Only the buyer or the seller of this deal can be contacted about the complaint");
+            }
+            var existing = ticketRepository.findFirstByUserIdAndRelatedDisputeIdAndStatusOrderByIdDesc(
+                    userId, relatedDisputeId, TicketStatus.OPEN);
+            if (existing.isPresent()) {
+                addMessage(existing.get(), userRepository.getReferenceById(staffId), true, message);
+                return TicketResponse.from(existing.get(), 0);
+            }
+        }
         SupportTicket ticket = ticketRepository.save(SupportTicket.builder()
-                .user(user).subject(subject.strip()).openedByStaff(true).relatedReport(report).build());
+                .user(user).subject(subject.strip()).openedByStaff(true).relatedReport(report)
+                .relatedDispute(dispute).build());
         addMessage(ticket, userRepository.getReferenceById(staffId), true, message);
         return TicketResponse.from(ticket, 0);
     }
@@ -138,6 +171,16 @@ public class SupportService {
     public PageResponse<TicketResponse> queue(TicketStatus status, Integer page, Integer size) {
         Page<SupportTicket> tickets = ticketRepository.findQueue(status, PageQuery.of(page, size, Sort.unsorted()));
         return withUnread(tickets, ticketRepository::countUnreadForStaff);
+    }
+
+    /** Every conversation about one complaint, usually one with the buyer and one with the seller. */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> ticketsForDispute(Long disputeId) {
+        List<SupportTicket> tickets = ticketRepository.findByRelatedDisputeIdOrderByIdAsc(disputeId);
+        Map<Long, Long> unread = tickets.isEmpty() ? Map.of()
+                : ticketRepository.countUnreadForStaff(tickets.stream().map(SupportTicket::getId).toList()).stream()
+                        .collect(Collectors.toMap(TicketUnreadCount::ticketId, TicketUnreadCount::count));
+        return tickets.stream().map(ticket -> TicketResponse.from(ticket, unread.getOrDefault(ticket.getId(), 0L))).toList();
     }
 
     @Transactional(readOnly = true)

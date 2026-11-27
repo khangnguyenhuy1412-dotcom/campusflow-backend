@@ -143,6 +143,11 @@ Job dọn dẹp chạy lúc 03:00 mỗi đêm: xóa thông báo đã đọc quá
 - Mọi thao tác kiểm duyệt / quản trị được ghi vào **nhật ký (audit log)**.
 - **Admin chỉ quản trị, không mua bán**: tài khoản `ROLE_ADMIN` bị từ chối (403) mọi thao tác mua bán — đăng tin, gửi yêu cầu,
   nhắn tin, bình luận, lưu tin, theo dõi, cần gấp, báo cáo… (`AdminTradingFilter`); vẫn xem được mọi trang để kiểm duyệt.
+- **Nhắn tin về khiếu nại**: người mua / người bán bấm "Nhắn ban quản trị về khiếu nại này" (ticket gắn `relatedDisputeId`,
+  tin nhắn sau tự vào cùng cuộc trò chuyện); ban quản trị nhắn **riêng từng bên** từ trang khiếu nại
+  (`GET /api/moderation/disputes/{id}/tickets`), xem **tin nhắn giữa hai bên** của giao dịch khi phân xử
+  (`GET /api/moderation/disputes/{id}/chat`, mỗi lần xem ghi `DEAL_CHAT_VIEWED` vào nhật ký). Menu quản trị hiện số việc
+  đang chờ (`GET /api/moderation/inbox`), khiếu nại/báo cáo mới được đẩy realtime qua `/user/queue/staff`.
 - **Không tự xử vụ của mình**: kiểm duyệt viên / admin không được phân xử khiếu nại về giao dịch của chính mình, hay báo cáo
   do mình gửi hoặc nhắm vào mình — phải để người khác trong ban quản trị xử lý.
 - Tài khoản ADMIN đầu tiên được cấp trực tiếp trong CSDL:
