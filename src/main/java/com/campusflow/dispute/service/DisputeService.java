@@ -2,9 +2,12 @@ package com.campusflow.dispute.service;
 
 import com.campusflow.audit.entity.AuditAction;
 import com.campusflow.audit.service.AuditService;
+import com.campusflow.chat.repository.ConversationRepository;
+import com.campusflow.chat.repository.MessageRepository;
 import com.campusflow.common.dto.PageQuery;
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.exception.ApiException;
+import com.campusflow.dispute.dto.DisputeDtos.DealChatMessage;
 import com.campusflow.dispute.dto.DisputeDtos.DisputeResponse;
 import com.campusflow.dispute.dto.DisputeDtos.EvidenceResponse;
 import com.campusflow.dispute.dto.DisputeDtos.OpenDisputeRequest;
@@ -18,6 +21,7 @@ import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.moderation.entity.Report;
+import com.campusflow.moderation.event.StaffAlertEvent;
 import com.campusflow.moderation.repository.ReportRepository;
 import com.campusflow.notification.service.NotificationMessages;
 import com.campusflow.notification.service.NotificationService;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +58,7 @@ public class DisputeService {
     static final Duration COMPLAINT_WINDOW = Duration.ofDays(COMPLAINT_DAYS);
     static final int MAX_DEAL_EVIDENCE_PER_USER = 5;
     static final int MAX_REPORT_EVIDENCE = 3;
+    static final int MAX_DEAL_CHAT_MESSAGES = 500;
     private static final String FOLDER = "evidence";
 
     private final DisputeRepository disputeRepository;
@@ -64,6 +70,8 @@ public class DisputeService {
     private final NotificationService notificationService;
     private final AuditService auditService;
     private final ApplicationEventPublisher events;
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
 
     // ------------------------------------------------------------------ deal evidence
 
@@ -132,6 +140,7 @@ public class DisputeService {
         Dispute dispute = disputeRepository.save(Dispute.builder()
                 .exchangeRequest(exchange).reason(request.reason()).description(request.description().strip()).build());
         notificationService.create(NotificationMessages.forDisputeOpened(dispute));
+        events.publishEvent(new StaffAlertEvent("DISPUTE", dispute.getId(), exchange.getItem().getTitle()));
         return toResponse(dispute);
     }
 
@@ -173,6 +182,30 @@ public class DisputeService {
     @Transactional(readOnly = true)
     public DisputeResponse getForStaff(Long disputeId) {
         return toResponse(load(disputeId));
+    }
+
+    /**
+     * The buyer-seller chat about the disputed item, for staff deciding the complaint. Students are
+     * told this can happen when they open or answer a complaint, and every look is audited, because
+     * it is private conversation that staff otherwise never see.
+     */
+    @Transactional
+    public List<DealChatMessage> dealChat(Long staffId, Long disputeId) {
+        Dispute dispute = load(disputeId);
+        ExchangeRequest deal = dispute.getExchangeRequest();
+        Long buyerId = deal.getRequester().getId();
+        List<DealChatMessage> messages = conversationRepository.findByItemIdAndBuyerId(deal.getItem().getId(), buyerId)
+                .map(conversation -> messageRepository.findByConversationIdOrderByIdAsc(conversation.getId(),
+                                PageRequest.of(0, MAX_DEAL_CHAT_MESSAGES)).stream()
+                        .map(message -> new DealChatMessage(message.getId(),
+                                message.getSender().getId().equals(buyerId) ? "BUYER" : "SELLER",
+                                message.getSender().getFullName(), message.getContent(), message.getAttachmentUrl(),
+                                message.getAttachmentType(), message.getCreatedAt()))
+                        .toList())
+                .orElse(List.of());
+        auditService.record(staffId, AuditAction.DEAL_CHAT_VIEWED, "DISPUTE", disputeId,
+                "read " + messages.size() + " message(s) of the buyer-seller chat");
+        return messages;
     }
 
     @Transactional

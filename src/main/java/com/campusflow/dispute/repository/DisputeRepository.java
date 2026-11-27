@@ -20,6 +20,8 @@ public interface DisputeRepository extends JpaRepository<Dispute, Long> {
     @EntityGraph(attributePaths = {DETAILS, "exchangeRequest.item", "exchangeRequest.item.owner", "exchangeRequest.requester", "resolvedBy"})
     Optional<Dispute> findWithDetailsById(Long id);
 
+    long countByStatus(com.campusflow.dispute.entity.DisputeStatus status);
+
     /** Open complaints first, oldest first within a status, so nobody waits forever. */
     @EntityGraph(attributePaths = {DETAILS, "exchangeRequest.item", "exchangeRequest.item.owner", "exchangeRequest.requester"})
     @Query(value = """

@@ -14,10 +14,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface SupportTicketRepository extends JpaRepository<SupportTicket, Long> {
 
-    @EntityGraph(attributePaths = {"user", "relatedReport"})
+    @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
     Optional<SupportTicket> findWithDetailsById(Long id);
 
-    @EntityGraph(attributePaths = {"user", "relatedReport"})
+    @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
     @Query("""
             select t from SupportTicket t where t.user.id = :userId
             order by coalesce(t.lastMessageAt, t.createdAt) desc, t.id desc
@@ -25,7 +25,7 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
     Page<SupportTicket> findForUser(@Param("userId") Long userId, Pageable pageable);
 
     /** Staff queue, most recently active first; a null status means all tickets. */
-    @EntityGraph(attributePaths = {"user", "relatedReport"})
+    @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
     @Query("""
             select t from SupportTicket t where (:status is null or t.status = :status)
             order by coalesce(t.lastMessageAt, t.createdAt) desc, t.id desc
@@ -33,6 +33,21 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
     Page<SupportTicket> findQueue(@Param("status") TicketStatus status, Pageable pageable);
 
     long countByUserIdAndStatus(Long userId, TicketStatus status);
+
+    /** The open conversation one user already has about a complaint, so a second message joins it. */
+    Optional<SupportTicket> findFirstByUserIdAndRelatedDisputeIdAndStatusOrderByIdDesc(Long userId, Long disputeId,
+            TicketStatus status);
+
+    @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
+    List<SupportTicket> findByRelatedDisputeIdOrderByIdAsc(Long disputeId);
+
+    /** Open tickets whose latest user messages no staff member has read yet. */
+    @Query("""
+            select count(distinct t) from SupportMessage m join m.ticket t
+            where t.status = com.campusflow.support.entity.TicketStatus.OPEN
+              and m.fromStaff = false and m.id > coalesce(t.staffLastReadMessageId, 0)
+            """)
+    long countAwaitingStaff();
 
     /** Messages the user has not read yet (those written by staff), per ticket. */
     @Query("""

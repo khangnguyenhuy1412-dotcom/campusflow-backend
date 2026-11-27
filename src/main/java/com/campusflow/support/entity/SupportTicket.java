@@ -1,5 +1,6 @@
 package com.campusflow.support.entity;
 
+import com.campusflow.dispute.entity.Dispute;
 import com.campusflow.moderation.entity.Report;
 import com.campusflow.user.entity.User;
 import jakarta.persistence.Column;
@@ -58,6 +59,11 @@ public class SupportTicket {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "related_report_id")
     private Report relatedReport;
+
+    /** Optional deal complaint this ticket is about; each side talks to the team separately. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "related_dispute_id")
+    private Dispute relatedDispute;
 
     @Column(name = "last_message_at")
     private Instant lastMessageAt;

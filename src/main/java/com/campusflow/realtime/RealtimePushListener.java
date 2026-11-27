@@ -1,6 +1,7 @@
 package com.campusflow.realtime;
 
 import com.campusflow.chat.event.ChatMessageSentEvent;
+import com.campusflow.moderation.event.StaffAlertEvent;
 import com.campusflow.notification.event.NotificationCreatedEvent;
 import com.campusflow.support.event.SupportMessageSentEvent;
 import com.campusflow.user.entity.Role;
@@ -39,6 +40,13 @@ public class RealtimePushListener {
                 event.ticket().getUser().getId().toString(), WebSocketConfig.SUPPORT_QUEUE, event.userView());
         for (Long staffId : userRepository.findActiveIdsWithAnyRole(List.of(Role.MODERATOR, Role.ADMIN))) {
             messagingTemplate.convertAndSendToUser(staffId.toString(), WebSocketConfig.SUPPORT_QUEUE, event.staffView());
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onStaffAlert(StaffAlertEvent event) {
+        for (Long staffId : userRepository.findActiveIdsWithAnyRole(List.of(Role.MODERATOR, Role.ADMIN))) {
+            messagingTemplate.convertAndSendToUser(staffId.toString(), WebSocketConfig.STAFF_QUEUE, event);
         }
     }
 

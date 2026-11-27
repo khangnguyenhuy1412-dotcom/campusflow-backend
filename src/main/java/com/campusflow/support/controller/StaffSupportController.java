@@ -50,7 +50,7 @@ public class StaffSupportController {
     @ResponseStatus(HttpStatus.CREATED)
     public TicketResponse open(@CurrentUserId Long staffId, @Valid @RequestBody StaffOpenTicketRequest request) {
         return supportService.openByStaff(staffId, request.userId(), request.subject(), request.message(),
-                request.relatedReportId());
+                request.relatedReportId(), request.relatedDisputeId());
     }
 
     @Operation(summary = "Ticket details")
