@@ -92,8 +92,8 @@ public class SupportService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<TicketResponse> listMine(Long userId, Integer page, Integer size) {
-        Page<SupportTicket> tickets = ticketRepository.findForUser(userId, PageQuery.of(page, size, Sort.unsorted()));
+    public PageResponse<TicketResponse> listMine(Long userId, TicketStatus status, Integer page, Integer size) {
+        Page<SupportTicket> tickets = ticketRepository.findForUser(userId, status, PageQuery.of(page, size, Sort.unsorted()));
         return withUnread(tickets, ticketRepository::countUnreadForUser);
     }
 

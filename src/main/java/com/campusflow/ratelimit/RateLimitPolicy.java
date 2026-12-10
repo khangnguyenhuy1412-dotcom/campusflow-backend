@@ -38,6 +38,10 @@ public enum RateLimitPolicy {
     COMMENT(20, Duration.ofMinutes(10)),
     /** AI listing suggestions per user: each one costs money on the server's API account. */
     AI_SUGGESTION(10, Duration.ofHours(1)),
+    /** Questions to the chat assistant per user; each one is a paid AI call with up to a few tool rounds. */
+    ASSISTANT_CHAT(30, Duration.ofHours(1)),
+    /** AI summaries and reply drafts per staff member. */
+    AI_STAFF(60, Duration.ofHours(1)),
     /** Reports per user, so the moderation queue cannot be flooded. */
     REPORT(10, Duration.ofHours(1));
 

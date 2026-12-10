@@ -86,6 +86,8 @@ app:
     # Optional: set ANTHROPIC_API_KEY to enable "Gợi ý bằng AI" on the listing form
     api-key: ${ANTHROPIC_API_KEY:}
     model: ${AI_MODEL:claude-opus-5-5}
+    # Chat assistant ('Trợ lý CampusFlow') and staff helpers: many short turns, so the cheap, fast model
+    chat-model: ${AI_CHAT_MODEL:claude-haiku-5-5}
     timeout: 25s
   payment:
     # Simulated gateway for the demo (no real money). Turn off when a real gateway is configured.
