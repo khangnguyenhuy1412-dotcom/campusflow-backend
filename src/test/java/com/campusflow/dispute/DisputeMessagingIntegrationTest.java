@@ -82,6 +82,21 @@ class DisputeMessagingIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void studentsCanListOnlyTheirOpenConversations() throws Exception {
+        TestUser student = registerVerifiedUser("Student");
+        long open = read(mockMvc.perform(as(student, withJson(post("/api/support/tickets"),
+                Map.of("subject", "Còn mở", "message", "Câu hỏi 1"))))).path("id").asLong();
+        long closed = read(mockMvc.perform(as(student, withJson(post("/api/support/tickets"),
+                Map.of("subject", "Đã xong", "message", "Câu hỏi 2"))))).path("id").asLong();
+        mockMvc.perform(as(student, post("/api/support/tickets/{id}/close", closed))).andExpect(status().isOk());
+
+        JsonNode onlyOpen = read(mockMvc.perform(as(student, get("/api/support/tickets").param("status", "OPEN"))));
+        assertThat(onlyOpen.path("content")).hasSize(1);
+        assertThat(onlyOpen.path("content").get(0).path("id").asLong()).isEqualTo(open);
+        assertThat(read(mockMvc.perform(as(student, get("/api/support/tickets")))).path("content")).hasSize(2);
+    }
+
+    @Test
     void outsidersCannotAttachTheirTicketToSomeoneElsesComplaint() throws Exception {
         Case c = disputedDeal();
         TestUser stranger = registerVerifiedUser("Stranger");
