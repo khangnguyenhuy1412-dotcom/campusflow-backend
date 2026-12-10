@@ -8,6 +8,7 @@ import com.campusflow.support.dto.OpenTicketRequest;
 import com.campusflow.support.dto.SupportMessageRequest;
 import com.campusflow.support.dto.SupportMessageResponse;
 import com.campusflow.support.dto.TicketResponse;
+import com.campusflow.support.entity.TicketStatus;
 import com.campusflow.support.service.SupportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,9 +48,10 @@ public class SupportController {
     @Operation(summary = "Your tickets, most recently active first")
     @GetMapping
     public PageResponse<TicketResponse> mine(@CurrentUserId Long userId,
+            @RequestParam(required = false) TicketStatus status,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return supportService.listMine(userId, page, size);
+        return supportService.listMine(userId, status, page, size);
     }
 
     @Operation(summary = "One of your tickets")

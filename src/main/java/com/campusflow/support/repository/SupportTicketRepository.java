@@ -19,10 +19,10 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
 
     @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
     @Query("""
-            select t from SupportTicket t where t.user.id = :userId
+            select t from SupportTicket t where t.user.id = :userId and (:status is null or t.status = :status)
             order by coalesce(t.lastMessageAt, t.createdAt) desc, t.id desc
             """)
-    Page<SupportTicket> findForUser(@Param("userId") Long userId, Pageable pageable);
+    Page<SupportTicket> findForUser(@Param("userId") Long userId, @Param("status") TicketStatus status, Pageable pageable);
 
     /** Staff queue, most recently active first; a null status means all tickets. */
     @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
