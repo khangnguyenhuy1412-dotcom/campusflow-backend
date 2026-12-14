@@ -163,6 +163,11 @@ public class StaffAssistantTools {
         return Map.of("count", users.size(), "users", users);
     }
 
+    /** The user's trading and moderation record (no contact or bank details), for the staff AI notes. */
+    public Map<String, Object> userRecordFacts(Long userId) {
+        return userRecord(userId);
+    }
+
     private Map<String, Object> userRecord(Long userId) {
         AdminUserResponse user = adminUserService.get(userId);
         TrustSummary trust = trustService.summary(userId);

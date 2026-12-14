@@ -7,6 +7,8 @@ import com.campusflow.category.service.CategoryService;
 import com.campusflow.common.exception.ApiException;
 import com.campusflow.dispute.entity.DisputeStatus;
 import com.campusflow.dispute.repository.DisputeRepository;
+import com.campusflow.exchange.dto.ExchangeRequestResponse;
+import com.campusflow.exchange.service.ExchangeService;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.item.dto.ItemDetailResponse;
 import com.campusflow.item.dto.ItemSearchCriteria;
@@ -54,6 +56,7 @@ public class AssistantTools {
     private final BadgeService badgeService;
     private final ExchangeRequestRepository exchangeRepository;
     private final DisputeRepository disputeRepository;
+    private final ExchangeService exchangeService;
 
     /** What one tool call produced: JSON-like data for the model, plus listings the web app may show as cards. */
     public record Outcome(Object data, List<ItemSummaryResponse> items, boolean staffRequested) {
@@ -90,6 +93,10 @@ public class AssistantTools {
                         Map.of("userId", Map.of("type", "integer")), List.of("userId")),
                 tool("check_price", "Typical prices of similar listings in the same category and condition, for one listing id.",
                         Map.of("itemId", Map.of("type", "integer")), List.of("itemId")),
+                tool("get_my_deal", """
+                        One of the student's own deals by id (they must be the buyer/receiver or the seller/giver): status,
+                        their role, price, payment, shipping and hand-over progress. Use it when they ask about a deal.""",
+                        Map.of("exchangeId", Map.of("type", "integer")), List.of("exchangeId")),
                 tool("contact_staff", """
                         Offer the student a conversation with the human moderation team. Use it for scams, lost money,
                         account bans, bugs, or anything you cannot answer from the guide or the tools.""",
@@ -108,6 +115,7 @@ public class AssistantTools {
                 case "get_item" -> getItem(userId, longArg(input, "itemId"));
                 case "get_seller_trust" -> Outcome.of(sellerTrust(longArg(input, "userId")));
                 case "check_price" -> checkPrice(userId, longArg(input, "itemId"));
+                case "get_my_deal" -> Outcome.of(myDeal(userId, longArg(input, "exchangeId")));
                 case "contact_staff" -> new Outcome(Map.of("shown", "The student now sees a button to talk to the moderation team."),
                         List.of(), true);
                 default -> Outcome.of(Map.of("error", "Unknown tool " + name));
@@ -152,6 +160,61 @@ public class AssistantTools {
 
     private Outcome getItem(Long userId, Long itemId) {
         ItemDetailResponse item = itemService.getDetail(itemId, userId);
+        Map<String, Object> data = itemData(item);
+        data.put("views", item.viewCount());
+        return new Outcome(data, List.of(card(item)), false);
+    }
+
+    /**
+     * Facts about a listing for the on-page safety note: the listing, how its price compares and its seller.
+     * Nothing that changes on every page view, so the stored note can be reused.
+     */
+    public Map<String, Object> listingSafetyFacts(Long userId, Long itemId) {
+        ItemDetailResponse item = itemService.getDetail(itemId, userId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("listing", itemData(item));
+        data.put("listingImages", item.images().size());
+        data.put("shippingAvailable", item.shippingAvailable());
+        if (item.price() != null && item.price().signum() > 0) {
+            data.put("priceComparison", checkPrice(userId, itemId).data());
+        }
+        data.put("seller", sellerTrust(item.owner().id()));
+        return data;
+    }
+
+    /** Public trust facts about a user (same as the chat assistant sees). */
+    public Map<String, Object> publicTrustFacts(Long userId) {
+        return sellerTrust(userId);
+    }
+
+    private Map<String, Object> myDeal(Long userId, Long exchangeId) {
+        ExchangeRequestResponse deal = exchangeService.get(userId, exchangeId);
+        boolean buyer = deal.requester().id().equals(userId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", deal.id());
+        data.put("status", deal.status());
+        data.put("myRole", buyer ? "buyer/receiver" : "seller/giver");
+        data.put("counterpart", buyer ? deal.owner().fullName() : deal.requester().fullName());
+        data.put("counterpartUserId", buyer ? deal.owner().id() : deal.requester().id());
+        data.put("item", deal.item().title());
+        data.put("itemId", deal.item().id());
+        data.put("itemType", deal.item().itemType());
+        data.put("listedPrice", deal.item().price());
+        data.put("agreedPrice", deal.agreedPrice());
+        data.put("deliveryMethod", deal.deliveryMethod());
+        data.put("amountDueOnline", deal.amountDue());
+        data.put("payBy", deal.payBy());
+        data.put("paidOnlineAt", deal.paidAt());
+        data.put("shippedAt", deal.shippedAt());
+        data.put("shippingCarrier", deal.shippingCarrier());
+        data.put("handedOverAt", deal.deliveredAt());
+        data.put("receiverConfirmed", deal.receiverConfirmed());
+        data.put("receiverSaidNotReceived", deal.receiverObjected());
+        data.put("completedAt", deal.completedAt());
+        return data;
+    }
+
+    private static Map<String, Object> itemData(ItemDetailResponse item) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", item.id());
         data.put("title", item.title());
@@ -165,8 +228,7 @@ public class AssistantTools {
         data.put("sellerId", item.owner().id());
         data.put("sellerName", item.owner().fullName());
         data.put("postedAt", item.createdAt());
-        data.put("views", item.viewCount());
-        return new Outcome(data, List.of(card(item)), false);
+        return data;
     }
 
     /** The listing as a card for the web app (same shape as search results). */

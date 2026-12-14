@@ -66,9 +66,12 @@ public class AssistantService {
             ChatTurn turn = turns.get(i);
             boolean last = i == turns.size() - 1;
             if ("user".equals(turn.role())) {
-                String text = last && request.contextItemId() != null
-                        ? "(Mình đang xem tin #" + request.contextItemId() + ")\n" + turn.content()
-                        : turn.content();
+                String text = turn.content();
+                if (last && request.contextExchangeId() != null) {
+                    text = "(Mình đang xem giao dịch #" + request.contextExchangeId() + " của mình)\n" + text;
+                } else if (last && request.contextItemId() != null) {
+                    text = "(Mình đang xem tin #" + request.contextItemId() + ")\n" + text;
+                }
                 conversation.addUserMessage(text);
             } else {
                 conversation.addAssistantMessage(turn.content());
