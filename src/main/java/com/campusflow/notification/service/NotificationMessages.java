@@ -365,6 +365,32 @@ public final class NotificationMessages {
                 review.getReviewee(), request.getItem(), request);
     }
 
+    public static NotificationDraft forReviewUpdated(Review review, boolean resolved) {
+        ExchangeRequest request = review.getExchangeRequest();
+        String name = review.getReviewer().getFullName();
+        return resolved
+                ? new NotificationDraft(review.getReviewee(), NotificationType.REVIEW_UPDATED,
+                        name + " đã đánh dấu đánh giá là \"Đã được giải quyết\"",
+                        "Cảm ơn hai bạn đã cùng giải quyết. Từ giờ đánh giá này chỉ có thể được nâng sao, không bị hạ.",
+                        review.getReviewer(), request.getItem(), request)
+                : new NotificationDraft(review.getReviewee(), NotificationType.REVIEW_UPDATED,
+                        name + " đã sửa đánh giá về bạn",
+                        "Đánh giá mới: " + review.getRating() + " sao.",
+                        review.getReviewer(), request.getItem(), request);
+    }
+
+    /** A private message about a review; the recipient is the other side. */
+    public static NotificationDraft forReviewMessage(Review review, Long senderId) {
+        ExchangeRequest request = review.getExchangeRequest();
+        boolean fromWriter = review.isWrittenBy(senderId);
+        var sender = fromWriter ? review.getReviewer() : review.getReviewee();
+        var recipient = fromWriter ? review.getReviewee() : review.getReviewer();
+        return new NotificationDraft(recipient, NotificationType.REVIEW_MESSAGE,
+                sender.getFullName() + " nhắn tin về đánh giá",
+                "Mở giao dịch để xem và trả lời trong mục \"Giải quyết với người đánh giá\".",
+                sender, request.getItem(), request);
+    }
+
     public static NotificationDraft forReviewHidden(Review review, String reason) {
         String why = reason == null || reason.isBlank() ? "vi phạm quy định cộng đồng" : reason.strip();
         return new NotificationDraft(review.getReviewer(), NotificationType.REVIEW_HIDDEN,

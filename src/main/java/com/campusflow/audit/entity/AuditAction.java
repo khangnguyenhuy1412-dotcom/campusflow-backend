@@ -35,5 +35,10 @@ public enum AuditAction {
     /** An admin transferred held money to the seller by hand. */
     PAYMENT_RELEASED,
     /** Staff settled a reported deal (money, sanctions, listing) in one decision. */
-    CASE_DECIDED
+    CASE_DECIDED,
+    /** Staff read the private messages between a reviewer and the reviewed person. */
+    REVIEW_THREAD_VIEWED,
+    /** Staff kept a review visible but made it count less in the reputation score. */
+    REVIEW_WEIGHT_REDUCED,
+    REVIEW_WEIGHT_RESTORED
 }

@@ -14,9 +14,18 @@ public record PublicProfileResponse(
         int reviewCount,
         boolean verified,
         Instant joinedAt,
-        long followerCount) {
+        long followerCount,
+        ReviewBreakdown reviewBreakdown) {
 
-    public static PublicProfileResponse from(User user, long followerCount) {
+    /**
+     * How the visible reviews were verified. Deals paid through CampusFlow count fully in the score,
+     * in-person deals half, and deals the receiver never confirmed a quarter (they are easy to fake).
+     */
+    public record ReviewBreakdown(long viaCampusflow, long inPerson, long unconfirmed) {
+        public static final ReviewBreakdown EMPTY = new ReviewBreakdown(0, 0, 0);
+    }
+
+    public static PublicProfileResponse from(User user, long followerCount, ReviewBreakdown reviewBreakdown) {
         return new PublicProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -26,6 +35,7 @@ public record PublicProfileResponse(
                 user.getReviewCount(),
                 user.isVerified(),
                 user.getCreatedAt(),
-                followerCount);
+                followerCount,
+                reviewBreakdown);
     }
 }
