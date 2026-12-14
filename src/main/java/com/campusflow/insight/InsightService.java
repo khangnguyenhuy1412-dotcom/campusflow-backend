@@ -59,7 +59,7 @@ public class InsightService {
     /** "AI đánh giá an toàn" on a listing: price comparison, seller trust, the description. */
     public AiInsightResponse listingSafety(Long userId, Long itemId) {
         Map<String, Object> facts = studentFacts.listingSafetyFacts(userId, itemId);
-        return cache.note("ITEM_SAFETY", itemId, InsightPrompts.ITEM_SAFETY, facts, 700);
+        return cache.note("ITEM_SAFETY", itemId, InsightPrompts.ITEM_SAFETY, facts, 1200);
     }
 
     /** "AI tóm tắt uy tín" on a profile: themes of the reviews received and the public trading facts. */
@@ -73,7 +73,7 @@ public class InsightService {
                 .limit(MAX_PROFILE_REVIEWS)
                 .map(InsightService::publicReview)
                 .toList());
-        return cache.note("PROFILE_SUMMARY", profileId, InsightPrompts.PROFILE_SUMMARY, facts, 600);
+        return cache.note("PROFILE_SUMMARY", profileId, InsightPrompts.PROFILE_SUMMARY, facts, 1200);
     }
 
     /** Feedback on a review draft before it is posted; drafts change while typing, so nothing is stored. */
@@ -82,7 +82,7 @@ public class InsightService {
         facts.put("rating", draft.rating());
         facts.put("lowRatingReason", draft.lowRatingReason());
         facts.put("draft", draft.comment() == null ? "" : draft.comment().strip());
-        return cache.uncached(InsightPrompts.REVIEW_COACH, facts, 700);
+        return cache.uncached(InsightPrompts.REVIEW_COACH, facts, 1200);
     }
 
     // ------------------------------------------------------------------ staff
@@ -107,7 +107,7 @@ public class InsightService {
         facts.put("otherOpenReportsOnSameTarget", reportRepository.findOpenForSameTarget(report.id(), report.targetItemId(),
                 report.targetReviewId(), report.targetCommentId(), report.targetUser().id()).size());
         facts.put("reportedUser", staffFacts.userRecordFacts(report.targetUser().id()));
-        return cache.note("REPORT_TRIAGE", reportId, InsightPrompts.REPORT_TRIAGE, facts, 700);
+        return cache.note("REPORT_TRIAGE", reportId, InsightPrompts.REPORT_TRIAGE, facts, 1200);
     }
 
     /**
@@ -150,13 +150,13 @@ public class InsightService {
                         "at", TIME.format(message.createdAt()),
                         "text", message.content()))
                 .toList());
-        return cache.note("REVIEW_DISPUTE", reviewId, InsightPrompts.REVIEW_DISPUTE, facts, 900);
+        return cache.note("REVIEW_DISPUTE", reviewId, InsightPrompts.REVIEW_DISPUTE, facts, 1200);
     }
 
     /** A quick read of a user's record for staff (no contact or bank details). */
     public AiInsightResponse staffUserSummary(Long userId) {
         Map<String, Object> facts = staffFacts.userRecordFacts(userId);
-        return cache.note("STAFF_USER", userId, InsightPrompts.STAFF_USER, facts, 700);
+        return cache.note("STAFF_USER", userId, InsightPrompts.STAFF_USER, facts, 1200);
     }
 
     // ------------------------------------------------------------------ helpers
