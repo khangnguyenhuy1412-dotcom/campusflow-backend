@@ -35,13 +35,14 @@ class ReviewDisputeIntegrationTest extends IntegrationTest {
 
     private long review(TestUser reviewer, long requestId, int rating, String comment) throws Exception {
         return read(mockMvc.perform(as(reviewer, withJson(post("/api/exchange-requests/{id}/reviews", requestId),
-                Map.of("rating", rating, "comment", comment)))).andExpect(status().isCreated())).path("id").asLong();
+                rating <= 2 ? Map.of("rating", rating, "comment", comment, "lowRatingReason", "DAMAGED_OR_FAKE")
+                        : Map.of("rating", rating, "comment", comment)))).andExpect(status().isCreated())).path("id").asLong();
     }
 
     @Test
     void reviewedPersonRepliesOnce() throws Exception {
         Deal deal = completedDeal();
-        long reviewId = review(deal.buyer(), deal.requestId(), 1, "Nồi hỏng, lừa đảo");
+        long reviewId = review(deal.buyer(), deal.requestId(), 1, "Nồi hỏng ngay khi cắm điện, lừa đảo");
 
         mockMvc.perform(as(deal.buyer(), withJson(put("/api/reviews/{id}/reply", reviewId), Map.of("reply", "x"))))
                 .andExpect(status().isForbidden());
@@ -61,8 +62,8 @@ class ReviewDisputeIntegrationTest extends IntegrationTest {
     @Test
     void falseReviewIsReportedClarifiedWithBothSidesAndHidden() throws Exception {
         Deal deal = completedDeal();
-        long reviewId = review(deal.buyer(), deal.requestId(), 1, "Lừa đảo");
-        mockMvc.perform(get("/api/users/{id}", deal.seller().id())).andExpect(jsonPath("$.reputationScore").value(1.0));
+        long reviewId = review(deal.buyer(), deal.requestId(), 1, "Lừa đảo, nồi không nấu được cơm");
+        mockMvc.perform(get("/api/users/{id}", deal.seller().id())).andExpect(jsonPath("$.reputationScore").value(3.4));
         TestUser moderator = withRole(registerVerifiedUser("Mod"), Role.MODERATOR);
 
         // The seller reports the review; the reviewer cannot report their own review

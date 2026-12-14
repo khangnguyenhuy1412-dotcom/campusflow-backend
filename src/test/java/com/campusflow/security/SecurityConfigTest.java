@@ -118,7 +118,7 @@ class SecurityConfigTest {
     @Test
     void publicProfileIsVisibleWithoutLogin() throws Exception {
         when(userService.getPublicProfile(5L)).thenReturn(new PublicProfileResponse(
-                5L, "Binh", null, "HCMUS", null, 0, true, null, 0));
+                5L, "Binh", null, "HCMUS", null, 0, true, null, 0, PublicProfileResponse.ReviewBreakdown.EMPTY));
 
         mockMvc.perform(get("/api/users/5"))
                 .andExpect(status().isOk())

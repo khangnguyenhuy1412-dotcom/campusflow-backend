@@ -111,6 +111,7 @@ public class ModerationService {
             each.close(ReportStatus.RESOLVED, request.action(), request.note(), moderator);
             events.publishEvent(new ReportHandledEvent(each));
         }
+        refreshReviewLabel(report);
         auditService.record(moderatorId, AuditAction.REPORT_RESOLVED, "REPORT", report.getId(),
                 "action=" + request.action() + ", closed " + closed.size() + " report(s)"
                         + (request.note() == null ? "" : ", note: " + request.note()));
@@ -123,8 +124,16 @@ public class ModerationService {
         requireUninvolved(moderatorId, report);
         report.close(ReportStatus.DISMISSED, ModerationAction.NONE, note, userRepository.getReferenceById(moderatorId));
         events.publishEvent(new ReportHandledEvent(report));
+        refreshReviewLabel(report);
         auditService.record(moderatorId, AuditAction.REPORT_DISMISSED, "REPORT", report.getId(), note);
         return ReportDetailResponse.from(report);
+    }
+
+    /** A review keeps its "being reviewed" label only while some report about it is still open. */
+    private void refreshReviewLabel(Report report) {
+        if (report.getTargetReview() != null) {
+            reviewService.refreshUnderReview(report.getTargetReview());
+        }
     }
 
     /** A moderator who filed the report or is its target must leave the decision to someone else. */
