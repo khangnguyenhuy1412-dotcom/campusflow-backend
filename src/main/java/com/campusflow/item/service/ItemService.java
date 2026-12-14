@@ -1,5 +1,6 @@
 package com.campusflow.item.service;
 
+import com.campusflow.trust.service.TrustService;
 import com.campusflow.category.entity.Category;
 import com.campusflow.category.service.CategoryService;
 import com.campusflow.common.dto.PageQuery;
@@ -58,6 +59,7 @@ public class ItemService {
     private final ItemFavoriteRepository favoriteRepository;
     private final ContentFilter contentFilter;
     private final AutoModerationService autoModeration;
+    private final TrustService trustService;
 
     @Transactional(readOnly = true)
     public PageResponse<ItemSummaryResponse> search(ItemSearchCriteria criteria, ItemSort sort, Integer page, Integer size) {
@@ -134,6 +136,7 @@ public class ItemService {
     @Transactional
     public ItemDetailResponse create(Long userId, ItemRequest request) {
         User owner = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+        trustService.requireCanTrade(userId);
         Screening screening = screen(request);
         Item item = Item.builder().owner(owner).build();
         apply(item, request);
@@ -220,12 +223,18 @@ public class ItemService {
                 }
                 item.setPrice(request.price());
                 item.setExchangePreference(null);
+                item.setShippingAvailable(Boolean.TRUE.equals(request.shippingAvailable()));
+                item.setPrepaidOnly(Boolean.TRUE.equals(request.prepaidOnly()));
             }
             case EXCHANGE -> {
+                item.setShippingAvailable(false);
+                item.setPrepaidOnly(false);
                 item.setPrice(BigDecimal.ZERO);
                 item.setExchangePreference(trimToNull(request.exchangePreference()));
             }
             case GIVEAWAY -> {
+                item.setShippingAvailable(false);
+                item.setPrepaidOnly(false);
                 item.setPrice(BigDecimal.ZERO);
                 item.setExchangePreference(null);
             }

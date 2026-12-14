@@ -25,5 +25,15 @@ public enum AuditAction {
     MEETUP_SPOT_ADDED,
     MEETUP_SPOT_DELETED,
     DISPUTE_RESOLVED,
-    DEAL_CHAT_VIEWED
+    DEAL_CHAT_VIEWED,
+    /** Staff ended a disputed deal for the buyer (held money is refunded). */
+    DEAL_CANCELLED_BY_STAFF,
+    /** Staff ended a disputed deal for the seller (held money is released). */
+    DEAL_COMPLETED_BY_STAFF,
+    /** An admin transferred held money back to the buyer by hand. */
+    PAYMENT_REFUNDED,
+    /** An admin transferred held money to the seller by hand. */
+    PAYMENT_RELEASED,
+    /** Staff settled a reported deal (money, sanctions, listing) in one decision. */
+    CASE_DECIDED
 }

@@ -43,7 +43,25 @@ public enum NotificationType {
     /** Someone offered help for the user's urgent request. */
     URGENT_RESPONSE(false),
     /** The requester picked the user as helper (contact details are now shared). */
-    URGENT_HELPER_CHOSEN(false);
+    URGENT_HELPER_CHOSEN(false),
+    /** Emailed: the giver says the item was handed over, the receiver has a few days to confirm. */
+    EXCHANGE_DELIVERED(true),
+    /** Emailed: the receiver says they did not get the item. */
+    EXCHANGE_NOT_RECEIVED(true),
+    /** Emailed: the buyer paid online; the money is held until the hand-over. */
+    PAYMENT_RECEIVED(true),
+    /** Emailed: money is waiting to be refunded to the user (they may need to add a bank account). */
+    PAYMENT_REFUND_PENDING(true),
+    /** Emailed: an admin transferred money to the user (refund or payout for a sale). */
+    PAYOUT_SENT(true),
+    /** Emailed: the seller shipped the item, with the tracking code. */
+    EXCHANGE_SHIPPED(true),
+    /** Emailed: an accepted meetup deal has not moved for a week and will be cancelled soon. */
+    EXCHANGE_STALE(true),
+    /** Emailed: the user spoiled a deal (counted towards a temporary trading block). */
+    DEAL_STRIKE(true),
+    /** Emailed: a staff warning about the user's behaviour. */
+    ACCOUNT_WARNING(true);
 
     private final boolean emailed;
 

@@ -1,5 +1,6 @@
 package com.campusflow.notification.service;
 
+import com.campusflow.payment.event.PaymentEvent;
 import com.campusflow.comment.event.CommentCreatedEvent;
 import com.campusflow.exchange.event.ExchangeEvent;
 import com.campusflow.moderation.event.ItemRemovedEvent;
@@ -26,6 +27,12 @@ public class NotificationEventListener {
     @EventListener
     public void onExchangeEvent(ExchangeEvent event) {
         notificationService.create(NotificationMessages.forExchange(event));
+        NotificationMessages.forExchangeOtherSide(event).ifPresent(notificationService::create);
+    }
+
+    @EventListener
+    public void onPaymentEvent(PaymentEvent event) {
+        notificationService.create(NotificationMessages.forPayment(event));
     }
 
     @EventListener

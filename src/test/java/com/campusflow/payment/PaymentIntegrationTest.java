@@ -49,7 +49,7 @@ class PaymentIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void paymentIsHeldUntilTheHandOverThenReleasedToTheSeller() throws Exception {
+    void paymentIsHeldUntilTheBuyerConfirmsReceiptThenReleasedToTheSeller() throws Exception {
         Deal deal = acceptedDeal("SALE", 300000);
 
         JsonNode payment = pay(deal.buyer(), deal.requestId());
@@ -76,7 +76,15 @@ class PaymentIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.status").value("PAID"))
                 .andExpect(jsonPath("$.payer").value(false));
 
-        mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/complete", deal.requestId())))
+        // The seller saying "delivered" does not release the money, and the seller cannot confirm receipt
+        mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/delivered", deal.requestId())))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/received", deal.requestId())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(deal.seller(), get("/api/payments/{ref}", ref)))
+                .andExpect(jsonPath("$.status").value("PAID"));
+
+        mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
                 .andExpect(status().isOk());
         mockMvc.perform(as(deal.buyer(), get("/api/users/me/payments")))
                 .andExpect(jsonPath("$.content[0].status").value("SETTLED"))

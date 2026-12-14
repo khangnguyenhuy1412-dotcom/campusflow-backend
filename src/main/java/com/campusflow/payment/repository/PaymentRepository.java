@@ -19,6 +19,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
     Optional<Payment> findByTxnRef(String txnRef);
 
+    @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
+    Optional<Payment> findByOrderCode(Long orderCode);
+
+    boolean existsByOrderCode(Long orderCode);
+
     /** Newest attempt first. */
     @EntityGraph(attributePaths = {"payer", "payee"})
     List<Payment> findByExchangeRequestIdOrderByIdDesc(Long exchangeRequestId);
@@ -29,6 +34,19 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query(value = "select p from Payment p where p.payer.id = :userId or p.payee.id = :userId order by p.id desc",
             countQuery = "select count(p) from Payment p where p.payer.id = :userId or p.payee.id = :userId")
     Page<Payment> findForUser(@Param("userId") Long userId, Pageable pageable);
+
+    /** Money waiting for an admin, oldest first. */
+    @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
+    List<Payment> findByStatusOrderByPaidAtAscIdAsc(PaymentStatus status);
+
+    @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
+    Optional<Payment> findWithDetailsById(Long id);
+
+    /** Every attempt of a deal, for staff handling a reported problem. */
+    @EntityGraph(attributePaths = {"payer", "payee"})
+    List<Payment> findByExchangeRequestIdOrderByIdAsc(Long exchangeRequestId);
+
+    long countByStatus(PaymentStatus status);
 
     @Modifying
     @Query("""

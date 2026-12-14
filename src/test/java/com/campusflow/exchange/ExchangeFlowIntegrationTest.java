@@ -54,7 +54,7 @@ class ExchangeFlowIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.counterpartContact.email").value(requester.email()));
         mockMvc.perform(get("/api/items/{id}", itemId)).andExpect(jsonPath("$.status").value("IN_TRANSACTION"));
 
-        mockMvc.perform(as(owner, post("/api/exchange-requests/{id}/complete", requestId)))
+        mockMvc.perform(as(requester, post("/api/exchange-requests/{id}/received", requestId)))
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
         mockMvc.perform(as(requester, withJson(post("/api/exchange-requests/{id}/reviews", requestId),
                         Map.of("rating", 4, "comment", "Thân thiện"))))
@@ -65,8 +65,10 @@ class ExchangeFlowIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.reputationScore").value(4.0))
                 .andExpect(jsonPath("$.email").doesNotExist());
         JsonNode requesterNotifications = read(mockMvc.perform(as(requester, get("/api/notifications"))));
-        assertThat(requesterNotifications.path("content").findValuesAsString("type"))
-                .contains("EXCHANGE_ACCEPTED", "EXCHANGE_COMPLETED");
+        assertThat(requesterNotifications.path("content").findValuesAsString("type")).contains("EXCHANGE_ACCEPTED");
+        // The receiver confirmed, so the giver is the one told the deal is done
+        JsonNode ownerNotifications = read(mockMvc.perform(as(owner, get("/api/notifications"))));
+        assertThat(ownerNotifications.path("content").findValuesAsString("type")).contains("EXCHANGE_COMPLETED");
     }
 
     @Test

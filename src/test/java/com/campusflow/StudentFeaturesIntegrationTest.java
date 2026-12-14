@@ -6,26 +6,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.campusflow.exchange.service.ExchangeService;
 import com.campusflow.support.IntegrationTest;
 import com.campusflow.user.entity.Role;
-import com.google.zxing.BinaryBitmap;
-import com.google.zxing.RGBLuminanceSource;
-import com.google.zxing.common.HybridBinarizer;
-import com.google.zxing.qrcode.QRCodeReader;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /** Phase 2: university from email domain, "Cần tìm" matching, QR meetup confirmation. */
 class StudentFeaturesIntegrationTest extends IntegrationTest {
+
+    @Autowired
+    private ExchangeService exchangeService;
 
     private long createItem(TestUser owner, String title, String type, Integer price) throws Exception {
         Map<String, Object> body = new HashMap<>(Map.of("categoryId", 1, "title", title,
@@ -115,10 +112,10 @@ class StudentFeaturesIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
     }
 
-    // ------------------------------------------------------------------ QR handover
+    // ------------------------------------------------------------------ two-sided hand-over
 
     @Test
-    void meetupCodeFromQrCompletesTheDealAsVerified() throws Exception {
+    void onlyTheReceiverCompletesTheDealAndCanObjectToADeliveryMark() throws Exception {
         TestUser giver = registerVerifiedUser("Giver");
         TestUser receiver = registerVerifiedUser("Receiver");
         long itemId = createItem(giver, "Quạt mini " + System.nanoTime(), "GIVEAWAY", null);
@@ -126,42 +123,50 @@ class StudentFeaturesIntegrationTest extends IntegrationTest {
                 Map.of("itemId", itemId))))).path("id").asLong();
         mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
 
-        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/handover-code", requestId)))
-                .andExpect(status().isForbidden());
-        JsonNode code = read(mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/handover-code", requestId)))
-                .andExpect(status().isOk()));
-        assertThat(Instant.parse(code.path("expiresAt").asString()))
-                .isBetween(Instant.now().plus(Duration.ofMinutes(9)), Instant.now().plus(Duration.ofMinutes(11)));
+        // Each side has its own button: the giver marks delivered, the receiver confirms
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/delivered", requestId))).andExpect(status().isForbidden());
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/not-received", requestId))).andExpect(status().isConflict());
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", requestId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.deliveredAt").isNotEmpty());
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", requestId))).andExpect(status().isConflict());
+        assertThat(notificationsOfType(receiver, "EXCHANGE_DELIVERED")).as("the receiver is asked to confirm").hasSize(1);
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isForbidden());
 
-        // The QR image really encodes the payload the receiver's app sends back
-        String scanned = decodeQr(code.path("qrImage").asString());
-        assertThat(scanned).isEqualTo(code.path("qrPayload").asString()).endsWith(code.path("code").asString());
+        // "Not received" clears the mark and tells the giver
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/not-received", requestId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredAt").doesNotExist())
+                .andExpect(jsonPath("$.receiverObjected").value(true));
+        assertThat(notificationsOfType(giver, "EXCHANGE_NOT_RECEIVED")).hasSize(1);
 
-        mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests/{id}/confirm-handover", requestId),
-                Map.of("code", "AAAAAAAA")))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Wrong code, 4 attempt(s) left"));
-        mockMvc.perform(as(giver, withJson(post("/api/exchange-requests/{id}/confirm-handover", requestId),
-                Map.of("code", scanned)))).andExpect(status().isForbidden());
-
-        mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests/{id}/confirm-handover", requestId),
-                        Map.of("code", scanned))))
+        // They meet again; this time the receiver confirms
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/received", requestId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
-                .andExpect(jsonPath("$.handoverVerified").value(true));
+                .andExpect(jsonPath("$.receiverConfirmed").value(true));
         mockMvc.perform(get("/api/items/{id}", itemId)).andExpect(jsonPath("$.status").value("COMPLETED"));
         assertThat(notificationsOfType(giver, "EXCHANGE_COMPLETED")).as("the giver is told").hasSize(1);
-        // The code cannot be used twice
-        mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests/{id}/confirm-handover", requestId),
-                Map.of("code", scanned)))).andExpect(status().isConflict());
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isConflict());
     }
 
-    private static String decodeQr(String dataUrl) throws Exception {
-        byte[] png = Base64.getDecoder().decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
-        BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
-        int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-        BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(
-                new RGBLuminanceSource(image.getWidth(), image.getHeight(), pixels)));
-        return new QRCodeReader().decode(bitmap).getText();
+    @Test
+    void aDeliveryTheReceiverObjectedToNeverCompletesByItself() throws Exception {
+        TestUser giver = registerVerifiedUser("Giver");
+        TestUser receiver = registerVerifiedUser("Receiver");
+        long itemId = createItem(giver, "Đèn bàn " + System.nanoTime(), "GIVEAWAY", null);
+        long requestId = read(mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests"),
+                Map.of("itemId", itemId))))).path("id").asLong();
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/not-received", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", requestId))).andExpect(status().isOk());
+
+        exchangeService.completeUnanswered(Instant.now().plus(Duration.ofDays(30)));
+        mockMvc.perform(as(giver, get("/api/exchange-requests/{id}", requestId)))
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
     }
 
     /** Ids of the top-level objects only (findValues would also return nested category/owner ids). */

@@ -72,7 +72,7 @@ class AssistantIntegrationTest extends IntegrationTest {
         assertThat(outcome.data()).isInstanceOf(Map.class);
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) outcome.data();
-        assertThat(data).containsKeys("rating", "reviewCount", "qrConfirmedDeals", "complaintsLostAsSeller", "newAccount");
+        assertThat(data).containsKeys("rating", "reviewCount", "receiverConfirmedDeals", "complaintsLostAsSeller", "newAccount");
         assertThat(data.get("newAccount")).isEqualTo(true);
         assertThat(data.toString()).doesNotContain(seller.email()).doesNotContainIgnoringCase("phone");
     }

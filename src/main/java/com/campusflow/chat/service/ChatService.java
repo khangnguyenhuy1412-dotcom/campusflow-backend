@@ -166,7 +166,7 @@ public class ChatService {
 
     /**
      * What the viewer should know about the other person before trusting them: a very new account,
-     * or no deal yet that was confirmed with the meetup QR code.
+     * or no deal yet whose receiver confirmed receipt.
      */
     @Transactional(readOnly = true)
     public CounterpartSafetyResponse counterpartSafety(Long userId, Long conversationId) {

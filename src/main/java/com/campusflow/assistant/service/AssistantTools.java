@@ -85,8 +85,8 @@ public class AssistantTools {
                 tool("get_item", "Details of one listing by its id: description, price, condition, status, seller id.",
                         Map.of("itemId", Map.of("type", "integer")), List.of("itemId")),
                 tool("get_seller_trust", """
-                        Trust facts about a seller by user id: rating, number of reviews, deals confirmed with the
-                        hand-over QR code, badges, account age and complaints decided against them as a seller.""",
+                        Trust facts about a seller by user id: rating, number of reviews, deals whose receiver
+                        confirmed receipt, badges, account age and complaints decided against them as a seller.""",
                         Map.of("userId", Map.of("type", "integer")), List.of("userId")),
                 tool("check_price", "Typical prices of similar listings in the same category and condition, for one listing id.",
                         Map.of("itemId", Map.of("type", "integer")), List.of("itemId")),
@@ -176,7 +176,8 @@ public class AssistantTools {
                 .map(image -> image.thumbnailUrl() != null ? image.thumbnailUrl() : image.url())
                 .findFirst().orElse(null);
         return new ItemSummaryResponse(item.id(), item.title(), item.itemType(), item.price(), item.condition(),
-                item.status(), item.location(), thumbnail, item.category(), item.owner(), item.createdAt());
+                item.status(), item.location(), item.shippingAvailable(), thumbnail, item.category(), item.owner(),
+                item.createdAt());
     }
 
     private Map<String, Object> sellerTrust(Long sellerId) {
@@ -190,7 +191,7 @@ public class AssistantTools {
         data.put("newAccount", profile.joinedAt() != null && profile.joinedAt().isAfter(Instant.now().minus(NEW_ACCOUNT)));
         data.put("rating", profile.reputationScore());
         data.put("reviewCount", profile.reviewCount());
-        data.put("qrConfirmedDeals", exchangeRepository.findVerifiedDeals(sellerId).size());
+        data.put("receiverConfirmedDeals", exchangeRepository.findVerifiedDeals(sellerId).size());
         data.put("complaintsLostAsSeller", disputeRepository.countByStatusAndExchangeRequest_Item_Owner_Id(
                 DisputeStatus.RESOLVED_FOR_BUYER, sellerId));
         data.put("badges", badgeService.badgesOf(sellerId).stream().filter(BadgeResponse::earned).map(BadgeResponse::name).toList());
@@ -226,7 +227,7 @@ public class AssistantTools {
         return data;
     }
 
-    private static Tool tool(String name, String description, Map<String, Object> properties, List<String> required) {
+    static Tool tool(String name, String description, Map<String, Object> properties, List<String> required) {
         Tool.InputSchema.Properties.Builder props = Tool.InputSchema.Properties.builder();
         properties.forEach((key, schema) -> props.putAdditionalProperty(key, JsonValue.from(schema)));
         return Tool.builder()
@@ -236,7 +237,7 @@ public class AssistantTools {
                 .build();
     }
 
-    private static Long longArg(Map<String, Object> input, String key) {
+    static Long longArg(Map<String, Object> input, String key) {
         if (input.get(key) instanceof Number number) {
             return number.longValue();
         }
@@ -258,7 +259,7 @@ public class AssistantTools {
         return null;
     }
 
-    private static String truncate(String text, int max) {
+    static String truncate(String text, int max) {
         return text == null || text.length() <= max ? text : text.substring(0, max) + "…";
     }
 }

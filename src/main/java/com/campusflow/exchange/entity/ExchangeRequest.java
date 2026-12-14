@@ -68,28 +68,63 @@ public class ExchangeRequest {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_method", nullable = false)
+    private DeliveryMethod deliveryMethod = DeliveryMethod.MEETUP;
+
+    /** Recipient name, phone and address for SHIPPING; only the seller of this deal (and staff handling it) see it. */
+    @Column(name = "shipping_address", length = 500)
+    private String shippingAddress;
+
+    /** When the buyer's online payment arrived; a shipping seller must send the item soon after. */
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
+    @Column(name = "shipped_at")
+    private Instant shippedAt;
+
+    @Column(name = "shipping_carrier", length = 60)
+    private String shippingCarrier;
+
+    @Column(name = "tracking_code", length = 60)
+    private String trackingCode;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ExchangeStatus status = ExchangeStatus.PENDING;
 
-    /** SHA-256 of the current meetup code; the code itself is only shown to the giver once. */
-    @Column(name = "handover_code_hash", length = 64)
-    private String handoverCodeHash;
+    /** When the seller (or the buyer, for a counter-offer) closed the deal. */
+    @Column(name = "accepted_at")
+    private Instant acceptedAt;
 
-    @Column(name = "handover_code_expires_at")
-    private Instant handoverCodeExpiresAt;
+    /** Deals that must be paid online first are cancelled if not paid by then. */
+    @Column(name = "pay_by")
+    private Instant payBy;
 
+    /** Both sides were reminded that this meetup deal has not moved; it is cancelled a few days later. */
+    @Column(name = "stale_reminded_at")
+    private Instant staleRemindedAt;
+
+    /** When the giver said the item was handed over; the receiver then has a few days to answer. */
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
+    /**
+     * The receiver said they did not get the item (or reported a problem to the team), so the deal is
+     * never completed automatically: the receiver confirms after all, or staff decide.
+     */
     @Builder.Default
-    @Column(name = "handover_attempts", nullable = false)
-    private int handoverAttempts = 0;
+    @Column(name = "receiver_objected", nullable = false)
+    private boolean receiverObjected = false;
 
-    /** True when the receiver confirmed the hand-over with the giver's code at the meetup. */
+    /** True when the receiver confirmed receipt themselves (not completed automatically). */
     @Builder.Default
-    @Column(name = "handover_verified", nullable = false)
-    private boolean handoverVerified = false;
+    @Column(name = "receiver_confirmed", nullable = false)
+    private boolean receiverConfirmed = false;
 
     /** When the deal was completed; the complaint window starts here. */
     @Column(name = "completed_at")
-    private java.time.Instant completedAt;
+    private Instant completedAt;
 
     /** Optimistic lock: e.g. an accept and a cancel at the same moment cannot both succeed. */
     @Version
@@ -102,6 +137,20 @@ public class ExchangeRequest {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    public boolean isShipping() {
+        return deliveryMethod == DeliveryMethod.SHIPPING;
+    }
+
+    /** What the buyer pays online: the agreed price. Shipping is paid to the courier on delivery. */
+    public BigDecimal amountDue() {
+        return agreedPrice != null ? agreedPrice : item.getPrice();
+    }
+
+    /** Shipping deals, and listings that only accept prepaid buyers, must be paid online before the hand-over. */
+    public boolean requiresPrepayment() {
+        return isShipping() || item.isPrepaidOnly();
+    }
 
     public User getOwner() {
         return item.getOwner();

@@ -84,22 +84,22 @@ Dùng chung: `common/` (lỗi, phân trang, `@CurrentUserId`), `security/`, `sto
 | Người dùng | `GET/PUT /api/users/me` · `POST /me/avatar` · `PUT /me/password` · `PUT /me/notification-settings` · `GET /me/items` | Đăng nhập |
 | | `GET /api/users/{id}` · `/{id}/items` · `/{id}/reviews` | Công khai (không có email/SĐT) |
 | Thông báo | `GET /api/notifications` · `GET /unread-count` · `POST /{id}/read` · `POST /read-all` · `DELETE /{id}` | Đăng nhập |
-| Huy hiệu uy tín | `GET /api/users/{id}/badges` (chỉ tính giao dịch đã xác nhận QR, cần nhiều người khác nhau) | Công khai |
+| Huy hiệu uy tín | `GET /api/users/{id}/badges` (chỉ tính giao dịch người nhận tự xác nhận, cần nhiều người khác nhau) | Công khai |
 | Cần gấp ở trường | `GET/POST /api/urgent-requests` · `/mine` · `/spots` · `/{id}` · `POST /{id}/responses` · `/{id}/responses/{responseId}/choose` · `/{id}/cancel` (30–120 phút, tối đa 2 yêu cầu mở; đẩy realtime `/user/queue/urgent` cho người cùng trường đang online) | Đăng nhập (đăng/trả lời: đã xác thực email) |
 | Theo dõi người bán | `PUT/DELETE /api/users/{id}/follow` · `GET /api/users/me/following` · `/ids` (thông báo khi người đó đăng món mới) | Đăng nhập |
 | Tin đã lưu | `GET /api/users/me/favorites` · `GET /ids` · `PUT/DELETE /{itemId}` (tối đa 200 tin) | Đăng nhập |
 | Thống kê cá nhân | `GET /api/users/me/stats` (tin theo trạng thái, lượt xem, lượt lưu, giao dịch, uy tín) | Đăng nhập |
 | Gợi ý giá · tin tương tự | `GET /api/items/price-suggestion?categoryId=&condition=` (trung vị, khoảng giữa, min/max) · `GET /api/items/{id}/similar` | Công khai |
-| Bằng chứng · khiếu nại | `POST/GET /api/exchange-requests/{id}/evidence` (ảnh/video + giờ server + SHA-256) · `POST/GET /{id}/dispute` (trong 3 ngày sau bàn giao) · `POST /{id}/dispute/response` · `POST /api/reports/{id}/evidence` · kiểm duyệt: `GET /api/moderation/disputes` · `/{id}` · `POST /{id}/resolve` | Người mua / người bán · MODERATOR, ADMIN |
+| Bằng chứng · khiếu nại | `POST/GET /api/exchange-requests/{id}/evidence` (ảnh/video + giờ server + SHA-256) · `POST/GET /{id}/dispute` (trong 3 ngày sau khi hoàn tất) · `POST /{id}/dispute/response` · `POST /api/reports/{id}/evidence` · kiểm duyệt: `GET /api/moderation/disputes` · `/{id}` · `POST /{id}/resolve` | Người mua / người bán · MODERATOR, ADMIN |
 | Trả giá (tin bán) | `POST /api/exchange-requests` kèm `offerPrice` · `POST /{id}/counter-offer` · `POST /{id}/accept-offer` · `GET /{id}/offers` (tối đa 10 lượt, giá chốt dùng cho thanh toán) | Người mua / người bán |
 | AI gợi ý tin đăng | `GET /api/ai/status` · `POST /api/ai/listing-suggestion` (multipart: `title`, `photo` tùy chọn; 10 lần/giờ; tắt khi chưa có `ANTHROPIC_API_KEY`) | Đã xác thực email |
 | Lọc từ khóa (admin) | `GET/POST /api/admin/banned-keywords` · `DELETE /{id}` (BLOCK: chặn khi đăng · FLAG: tự tạo báo cáo) | ADMIN |
 | Lịch hẹn bàn giao | `GET/PUT /api/exchange-requests/{id}/meetup` · `POST /{id}/meetup/confirm` · `GET /{id}/meetup-spots` · admin: `GET/POST /api/admin/meetup-spots` · `DELETE /{id}` (nhắc 60 phút trước giờ hẹn) | Người mua / người bán · ADMIN |
-| Thanh toán (giả lập, giữ tiền đến khi bàn giao) | `POST/GET /api/exchange-requests/{id}/payment` · `GET /api/payments/{txnRef}` · `POST /api/payments/{txnRef}/mock-result` · `GET /api/users/me/payments` | Người mua / người bán của giao dịch |
-| Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `GET /{id}/safety` (tài khoản mới? giao dịch QR?) · tin nhắn có `warnings` (từ nghi lừa đảo, link ngoài) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
+| Thanh toán (giả lập, giữ tiền đến khi người mua xác nhận đã nhận) | `POST/GET /api/exchange-requests/{id}/payment` · `GET /api/payments/{txnRef}` · `POST /api/payments/{txnRef}/mock-result` · `GET /api/users/me/payments` | Người mua / người bán của giao dịch |
+| Nhắn tin | `POST /api/conversations` · `GET /api/conversations` · `/unread-count` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` (ảnh ≤ 5 MB, video MP4/MOV/WebM ≤ 20 MB) · `GET /{id}/safety` (tài khoản mới? đã có giao dịch được xác nhận?) · tin nhắn có `warnings` (từ nghi lừa đảo, link ngoài) · `POST /{id}/read` | Đăng nhập (gửi: đã xác thực email) |
 | Trường đại học | `GET /api/universities` · `POST/PUT/DELETE /api/admin/universities` | Công khai · ADMIN |
 | Cần tìm | `GET /api/wanted-posts` · `/{id}` · `POST /api/wanted-posts` · `PUT /{id}` · `POST /{id}/close` · `POST /{id}/images` (tối đa 3 ảnh) · `DELETE /{id}/images/{imageId}` · `GET /{id}/matches` · `GET /api/users/me/wanted-posts` | Công khai (ghi: đã xác thực email) |
-| Giao nhận QR | `POST /api/exchange-requests/{id}/handover-code` (người cho) · `POST /{id}/confirm-handover` (người nhận) | Người tham gia giao dịch |
+| Bàn giao hai phía | `POST /api/exchange-requests/{id}/delivered` (người đưa) · `POST /{id}/received` · `POST /{id}/not-received` (người nhận) | Người tham gia giao dịch |
 | Đánh giá | `POST /api/exchange-requests/{id}/reviews` · `PUT /api/reviews/{id}/reply` (người bị đánh giá trả lời, 1 lần) | Người tham gia giao dịch |
 | Bình luận tin đăng | `GET/POST /api/items/{id}/comments` (trả lời bằng `parentId`, 1 tầng) · `DELETE /{commentId}` · `POST /api/moderation/comments/{id}/hide · restore` | Xem: công khai · Viết: đã xác thực email |
 | Hỗ trợ (ticket) | `POST/GET /api/support/tickets` · `/{id}` · `GET/POST /{id}/messages` · `POST /{id}/attachments` · `POST /{id}/read · close` | Đăng nhập |
@@ -123,8 +123,10 @@ Job dọn dẹp chạy lúc 03:00 mỗi đêm: xóa thông báo đã đọc quá
 - **Cần tìm**: đăng món mình cần (từ khóa, danh mục, giá tối đa, chỉ cùng trường). Khi có tin mới phù hợp, người đăng
   được thông báo (trong app + email), mỗi món chỉ một lần. So khớp không phân biệt dấu ("giai tich" khớp "Giải tích"),
   theo nguyên từ (số được giữ: "giải tích 2" không khớp "giải tích 1"). Tin tự đóng sau 30 ngày.
-- **Xác nhận giao nhận bằng QR**: sau khi chấp nhận, người cho tạo mã 8 ký tự + ảnh QR (hết hạn 10 phút, chỉ lưu
-  hash, tối đa 5 lần nhập sai). Người nhận quét QR/nhập mã → giao dịch hoàn tất với nhãn **"Đã xác nhận gặp mặt"**.
+- **Bàn giao xác nhận hai phía**: người đưa đồ bấm "Đã giao đồ", người nhận kiểm tra rồi bấm "Đã nhận được đồ" thì
+  giao dịch mới hoàn tất (và tiền đang giữ mới chuyển cho người bán). Người đưa đồ không tự hoàn tất được. Người nhận
+  không phản hồi 3 ngày thì giao dịch tự hoàn tất (`app.exchanges.confirm-window`), trừ khi đã bấm "Chưa nhận được".
+  Chỉ giao dịch người nhận tự xác nhận mới được tính huy hiệu và uy tín.
 
 ### 🛡️ An toàn & kiểm duyệt
 - Người dùng **báo cáo** tin đăng/người dùng (mỗi người chỉ một báo cáo đang mở cho mỗi đối tượng) và **chặn** người khác

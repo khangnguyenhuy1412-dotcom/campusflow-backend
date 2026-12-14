@@ -43,4 +43,37 @@ public final class AssistantDtos {
     /** AI text for staff (a complaint summary or a reply draft); staff always decide and edit. */
     public record StaffAiText(String text) {
     }
+
+    /** One earlier turn of a staff assistant conversation; answers can be longer than the student assistant's. */
+    public record StaffChatTurn(
+            @NotBlank @Pattern(regexp = "user|assistant") String role,
+            @NotBlank @Size(max = 8000) String content) {
+    }
+
+    /**
+     * A question to the staff assistant. The context fields say what the moderator has open, so
+     * "is the seller trustworthy?" or "ask them for more evidence" need no ids.
+     */
+    public record StaffChatRequest(
+            @NotEmpty @Size(max = 20) List<@Valid StaffChatTurn> messages,
+            Long contextExchangeId,
+            Long contextDisputeId,
+            Long contextTicketId,
+            Long contextUserId) {
+    }
+
+    /**
+     * A message the assistant prepared for a moderator to check, edit and send. It is never sent by itself.
+     *
+     * @param ticketId  the open conversation to post it in; null means a new conversation with the user
+     * @param userId    who it is for
+     * @param disputeId the complaint a new conversation is about, if any
+     * @param subject   the subject of a new conversation
+     */
+    public record MessageDraft(Long ticketId, Long userId, String userName, Long disputeId, String subject, String text) {
+    }
+
+    /** @param drafts messages the moderator may send after reviewing them */
+    public record StaffChatReply(String reply, List<MessageDraft> drafts) {
+    }
 }
