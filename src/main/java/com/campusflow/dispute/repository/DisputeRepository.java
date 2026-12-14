@@ -25,6 +25,9 @@ public interface DisputeRepository extends JpaRepository<Dispute, Long> {
     /** Complaints decided against this user as the seller (giver) of the deal. */
     long countByStatusAndExchangeRequest_Item_Owner_Id(com.campusflow.dispute.entity.DisputeStatus status, Long ownerId);
 
+    /** Complaints this user opened as the buyer (receiver) that ended in the given status. */
+    long countByStatusAndExchangeRequest_Requester_Id(DisputeStatus status, Long requesterId);
+
     /** Open complaints first, oldest first within a status, so nobody waits forever. */
     @EntityGraph(attributePaths = {DETAILS, "exchangeRequest.item", "exchangeRequest.item.owner", "exchangeRequest.requester"})
     @Query(value = """

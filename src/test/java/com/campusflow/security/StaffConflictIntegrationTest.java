@@ -88,7 +88,7 @@ class StaffConflictIntegrationTest extends IntegrationTest {
         long requestId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"), Map.of("itemId", itemId)))))
                 .path("id").asLong();
         mockMvc.perform(as(moderator, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
-        mockMvc.perform(as(moderator, post("/api/exchange-requests/{id}/complete", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(buyer, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isOk());
         long disputeId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests/{id}/dispute", requestId),
                         Map.of("reason", "COUNTERFEIT", "description", "Tai nghe là hàng nhái, không kết nối được"))))
                 .andExpect(status().isCreated())).path("id").asLong();

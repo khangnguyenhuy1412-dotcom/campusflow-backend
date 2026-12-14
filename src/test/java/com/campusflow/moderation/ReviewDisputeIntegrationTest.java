@@ -29,7 +29,7 @@ class ReviewDisputeIntegrationTest extends IntegrationTest {
         long requestId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"),
                 Map.of("itemId", itemId))))).path("id").asLong();
         mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
-        mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/complete", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(buyer, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isOk());
         return new Deal(seller, buyer, requestId);
     }
 

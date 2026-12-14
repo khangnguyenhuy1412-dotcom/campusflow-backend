@@ -74,6 +74,16 @@ public class Item {
 
     private String location;
 
+    /** SALE only: the seller can send the item by post; the buyer pays the shipping fee to the courier. */
+    @Builder.Default
+    @Column(name = "shipping_available", nullable = false)
+    private boolean shippingAvailable = false;
+
+    /** SALE only: the buyer must pay online within the pay window after acceptance, even for a meetup. */
+    @Builder.Default
+    @Column(name = "prepaid_only", nullable = false)
+    private boolean prepaidOnly = false;
+
     /** When the listing was posted, bumped or shown again; "newest" sorting uses this. */
     @Builder.Default
     @Column(name = "bumped_at", nullable = false)

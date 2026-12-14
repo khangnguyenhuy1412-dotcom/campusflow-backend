@@ -88,6 +88,10 @@ public class User {
     @Column(name = "ban_reason", length = 500)
     private String banReason;
 
+    /** Until then the user cannot send requests, accept deals or post listings (too many strikes, or staff decision). */
+    @Column(name = "trading_blocked_until")
+    private Instant tradingBlockedUntil;
+
     /** Whether important notifications are also sent by email. */
     @Builder.Default
     @Column(name = "email_notifications", nullable = false)

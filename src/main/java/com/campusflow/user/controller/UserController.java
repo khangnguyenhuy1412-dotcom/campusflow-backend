@@ -104,7 +104,7 @@ public class UserController {
         return itemService.listMine(userId, status, page, size);
     }
 
-    @Operation(summary = "Reputation badges with progress (public); only QR-confirmed deals count")
+    @Operation(summary = "Reputation badges with progress (public); only deals confirmed by the receiver count")
     @GetMapping("/{id}/badges")
     public List<BadgeResponse> badges(@PathVariable Long id) {
         return badgeService.badgesOf(id);

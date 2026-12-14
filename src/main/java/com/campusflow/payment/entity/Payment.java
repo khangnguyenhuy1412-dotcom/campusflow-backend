@@ -31,6 +31,8 @@ import org.hibernate.annotations.CreationTimestamp;
  *    +--gateway failed--> FAILED
  *    +--not paid in time--> EXPIRED
  * </pre>
+ * With real money (payOS) nothing is released or refunded automatically: the hand-over moves a
+ * held payment to RELEASE_PENDING and a cancelled deal to REFUND_PENDING, and an admin pays out.
  */
 @Entity
 @Table(name = "payments")
@@ -73,6 +75,63 @@ public class Payment {
     @Column(name = "txn_ref", nullable = false, length = 40, unique = true)
     private String txnRef;
 
+    /** payOS order code (numeric, unique per channel); null for the simulator. */
+    @Column(name = "order_code", unique = true)
+    private Long orderCode;
+
+    /** The provider's id for the checkout (payOS paymentLinkId). */
+    @Column(name = "gateway_link_id", length = 64)
+    private String gatewayLinkId;
+
+    /** Where the buyer pays: payOS's hosted page, or the simulator page of the web app. */
+    @Column(name = "checkout_url", length = 500)
+    private String checkoutUrl;
+
+    /** VietQR content to show the QR code inside the app (payOS); null for the simulator. */
+    @Column(name = "qr_code", length = 1000)
+    private String qrCode;
+
+    /** What actually arrived, as reported by the provider. */
+    @Column(name = "paid_amount", precision = 12, scale = 2)
+    private BigDecimal paidAmount;
+
+    /**
+     * When staff split the money after a complaint: the part refunded to the buyer; the rest goes to
+     * the seller. Null means the whole amount goes one way.
+     */
+    @Column(name = "refund_amount", precision = 12, scale = 2)
+    private BigDecimal refundAmount;
+
+    /** Bank reference of the admin's refund transfer to the buyer. */
+    @Column(name = "refund_reference", length = 100)
+    private String refundReference;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
+    /** Bank transaction reference of the buyer's transfer. */
+    @Column(name = "gateway_reference", length = 100)
+    private String gatewayReference;
+
+    /** Why money is waiting for an admin (amount mismatch, paid after the deal ended...). */
+    @Column(length = 255)
+    private String note;
+
+    /** Bank reference of the admin's manual transfer (refund to the buyer or payout to the seller). */
+    @Column(name = "payout_reference", length = 100)
+    private String payoutReference;
+
+    /** The account the money was sent to, as it was at that moment (bank, number, holder). */
+    @Column(name = "payout_account", length = 255)
+    private String payoutAccount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payout_by")
+    private User payoutBy;
+
+    @Column(name = "payout_at")
+    private Instant payoutAt;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -97,6 +156,21 @@ public class Payment {
 
     public boolean isParticipant(Long userId) {
         return isPayer(userId) || payee.getId().equals(userId);
+    }
+
+    /** What arrived from the buyer (the requested amount if the provider did not say). */
+    public BigDecimal received() {
+        return paidAmount != null ? paidAmount : amount;
+    }
+
+    /** What goes back to the buyer: the split part, or everything. */
+    public BigDecimal refundDue() {
+        return refundAmount != null ? refundAmount : received();
+    }
+
+    /** What goes to the seller: everything, or what is left after a split refund. */
+    public BigDecimal payoutDue() {
+        return refundAmount != null ? received().subtract(refundAmount) : received();
     }
 
     public void close(PaymentStatus finalStatus, Instant at) {

@@ -72,4 +72,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             @Param("reviewId") Long reviewId, @Param("commentId") Long commentId, @Param("userId") Long userId);
 
     long countByStatus(ReportStatus status);
+
+    /** Reports about this user or their content, for the staff assistant's look at someone's record. */
+    long countByTargetUser_IdAndAutomaticFalse(Long userId);
+
+    long countByTargetUser_IdAndAutomaticFalseAndStatus(Long userId, ReportStatus status);
+
+    List<Report> findTop10ByTargetUser_IdAndAutomaticFalseOrderByIdDesc(Long userId);
 }

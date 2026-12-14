@@ -36,6 +36,12 @@ public class AdminUserService {
                 AdminUserResponse::from);
     }
 
+    @Transactional(readOnly = true)
+    public AdminUserResponse get(Long userId) {
+        return userRepository.findById(userId).map(AdminUserResponse::from)
+                .orElseThrow(() -> ApiException.notFound("User not found"));
+    }
+
     /**
      * Grants or removes ROLE_MODERATOR. Roles are part of the access token, so the user's refresh
      * tokens are revoked: the change applies at their next login (old access tokens expire within 15 min).

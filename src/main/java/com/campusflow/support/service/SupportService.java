@@ -12,6 +12,12 @@ import com.campusflow.storage.StoredAttachment;
 import com.campusflow.support.dto.SupportMessageResponse;
 import com.campusflow.support.dto.TicketResponse;
 import com.campusflow.support.entity.SupportMessage;
+import com.campusflow.exchange.entity.ExchangeRequest;
+import com.campusflow.exchange.repository.ExchangeRequestRepository;
+import com.campusflow.exchange.service.ExchangeService;
+import com.campusflow.payment.repository.PaymentRepository;
+import com.campusflow.support.dto.StaffDealResponse;
+import com.campusflow.support.entity.DealProblemReason;
 import com.campusflow.support.entity.SupportTicket;
 import com.campusflow.support.entity.TicketStatus;
 import com.campusflow.support.event.SupportMessageSentEvent;
@@ -56,6 +62,9 @@ public class SupportService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
     private final AttachmentProcessor attachmentProcessor;
+    private final ExchangeRequestRepository exchangeRepository;
+    private final ExchangeService exchangeService;
+    private final PaymentRepository paymentRepository;
 
     // ------------------------------------------------------------------ user side
 
@@ -89,6 +98,69 @@ public class SupportService {
                 .user(user).subject(subject.strip()).relatedReport(report).relatedDispute(dispute).build());
         addMessage(ticket, user, false, message);
         return TicketResponse.from(ticket, 0);
+    }
+
+    /**
+     * A participant reports a problem about a deal (no-show, wrong item, wants a refund...). The
+     * team sees the deal and its payments next to the conversation. A second report about the same
+     * deal joins the open conversation. Deal problems are not limited like other tickets: they
+     * usually involve money. When the buyer reports, the deal stops completing by itself, so held
+     * money is not released to the seller before the team looked at it.
+     */
+    @Transactional
+    public TicketResponse reportDealProblem(Long userId, Long exchangeId, DealProblemReason reason, String message) {
+        ExchangeRequest deal = exchangeRepository.findWithDetailsById(exchangeId)
+                .filter(found -> found.isParticipant(userId))
+                .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
+        User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+        String text = "[" + reason.label() + "] " + message.strip();
+        var existing = ticketRepository.findFirstByUserIdAndRelatedExchangeIdAndStatusOrderByIdDesc(
+                userId, exchangeId, TicketStatus.OPEN);
+        SupportTicket ticket;
+        if (existing.isPresent()) {
+            ticket = existing.get();
+            ticket.setCategory(reason);
+            addMessage(ticket, user, false, text);
+        } else {
+            String subject = "Giao dịch #" + exchangeId + ": " + reason.label() + " - " + deal.getItem().getTitle();
+            ticket = ticketRepository.save(SupportTicket.builder()
+                    .user(user).subject(subject.length() > 200 ? subject.substring(0, 200) : subject)
+                    .relatedExchange(deal).category(reason).build());
+            addMessage(ticket, user, false, text);
+        }
+        if (deal.isRequester(userId)) {
+            exchangeService.holdForProblem(exchangeId);
+        }
+        return TicketResponse.from(ticket, 0);
+    }
+
+    /** Every conversation about one deal, for staff (usually one per side). */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> ticketsForExchange(Long exchangeId) {
+        List<SupportTicket> tickets = ticketRepository.findByRelatedExchangeIdOrderByIdAsc(exchangeId);
+        Map<Long, Long> unread = tickets.isEmpty() ? Map.of()
+                : ticketRepository.countUnreadForStaff(tickets.stream().map(SupportTicket::getId).toList()).stream()
+                        .collect(Collectors.toMap(TicketUnreadCount::ticketId, TicketUnreadCount::count));
+        return tickets.stream().map(ticket -> TicketResponse.from(ticket, unread.getOrDefault(ticket.getId(), 0L))).toList();
+    }
+
+    /** A reported deal with its payments and problem reports, for staff. */
+    @Transactional(readOnly = true)
+    public StaffDealResponse dealForStaff(Long exchangeId) {
+        ExchangeRequest deal = exchangeRepository.findWithDetailsById(exchangeId)
+                .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
+        return StaffDealResponse.from(deal, paymentRepository.findByExchangeRequestIdOrderByIdAsc(exchangeId),
+                ticketsForExchange(exchangeId));
+    }
+
+    /** The user's own conversations about one deal, newest first, so the deal page can link to them. */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> myTicketsForExchange(Long userId, Long exchangeId) {
+        return ticketRepository.findByRelatedExchangeIdOrderByIdAsc(exchangeId).stream()
+                .filter(ticket -> ticket.belongsTo(userId))
+                .map(ticket -> TicketResponse.from(ticket, unread(ticket, ticketRepository::countUnreadForUser)))
+                .toList()
+                .reversed();
     }
 
     @Transactional(readOnly = true)

@@ -20,6 +20,8 @@ public record ItemDetailResponse(
         ItemCondition condition,
         ItemStatus status,
         String location,
+        boolean shippingAvailable,
+        boolean prepaidOnly,
         List<ItemImageResponse> images,
         CategoryResponse category,
         UserSummaryResponse owner,
@@ -41,6 +43,8 @@ public record ItemDetailResponse(
                 item.getCondition(),
                 item.getStatus(),
                 item.getLocation(),
+                item.isShippingAvailable(),
+                item.isPrepaidOnly(),
                 item.getImages().stream().map(ItemImageResponse::from).toList(),
                 CategoryResponse.from(item.getCategory()),
                 UserSummaryResponse.from(item.getOwner()),
@@ -53,6 +57,6 @@ public record ItemDetailResponse(
 
     public ItemDetailResponse withFavoriteCount(long count) {
         return new ItemDetailResponse(id, title, description, itemType, price, exchangePreference, condition, status,
-                location, images, category, owner, createdAt, updatedAt, bumpedAt, viewCount, count);
+                location, shippingAvailable, prepaidOnly, images, category, owner, createdAt, updatedAt, bumpedAt, viewCount, count);
     }
 }

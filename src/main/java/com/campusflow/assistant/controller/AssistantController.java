@@ -4,8 +4,11 @@ import com.campusflow.assistant.dto.AssistantDtos.AssistantStatus;
 import com.campusflow.assistant.dto.AssistantDtos.ChatReply;
 import com.campusflow.assistant.dto.AssistantDtos.ChatRequest;
 import com.campusflow.assistant.dto.AssistantDtos.StaffAiText;
+import com.campusflow.assistant.dto.AssistantDtos.StaffChatReply;
+import com.campusflow.assistant.dto.AssistantDtos.StaffChatRequest;
 import com.campusflow.assistant.service.AssistantService;
 import com.campusflow.assistant.service.StaffAiService;
+import com.campusflow.assistant.service.StaffAssistantService;
 import com.campusflow.common.web.CurrentUserId;
 import com.campusflow.ratelimit.RateLimit;
 import com.campusflow.ratelimit.RateLimitPolicy;
@@ -30,6 +33,7 @@ public class AssistantController {
 
     private final AssistantService assistantService;
     private final StaffAiService staffAiService;
+    private final StaffAssistantService staffAssistantService;
 
     @Operation(summary = "Whether the assistant is available (an API key is configured)")
     @GetMapping("/api/assistant/status")
@@ -56,5 +60,12 @@ public class AssistantController {
     @PostMapping("/api/moderation/support-tickets/{id}/ai-draft")
     public StaffAiText draftSupportReply(@PathVariable Long id) {
         return staffAiService.draftSupportReply(id);
+    }
+
+    @Operation(summary = "Moderators: ask the staff assistant about users and cases; it reads and drafts, never acts")
+    @RateLimit(policy = RateLimitPolicy.AI_STAFF, key = RateLimit.Key.USER)
+    @PostMapping("/api/moderation/assistant/chat")
+    public StaffChatReply staffChat(@CurrentUserId Long staffId, @Valid @RequestBody StaffChatRequest request) {
+        return staffAssistantService.chat(staffId, request);
     }
 }

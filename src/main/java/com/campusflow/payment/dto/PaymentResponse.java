@@ -11,6 +11,10 @@ import java.time.Instant;
  *
  * @param payer       true when the viewer is the buyer
  * @param checkoutUrl where the buyer finishes paying; only for the buyer while the payment is pending
+ * @param paidAmount  what actually arrived (real-money providers report it)
+ * @param note        why the money waits for an admin (refund reasons); null otherwise
+ * @param qrCode      VietQR content to show as a QR code in the app; only for the buyer while pending
+ * @param payoutReference bank reference of the admin's transfer once the money was refunded or paid out
  */
 public record PaymentResponse(
         Long id,
@@ -25,13 +29,23 @@ public record PaymentResponse(
         String payerName,
         String payeeName,
         String checkoutUrl,
+        String qrCode,
+        BigDecimal paidAmount,
+        String note,
+        String payoutReference,
+        Instant payoutAt,
+        /** Set when staff split the money: the part refunded to the buyer. */
+        BigDecimal refundAmount,
+        String refundReference,
+        Instant refundedAt,
         Instant createdAt,
         Instant expiresAt,
         Instant paidAt,
         Instant closedAt) {
 
-    public static PaymentResponse from(Payment payment, Long viewerId, String checkoutUrl) {
+    public static PaymentResponse from(Payment payment, Long viewerId) {
         boolean viewerPays = payment.isPayer(viewerId);
+        boolean payable = viewerPays && payment.getStatus() == PaymentStatus.PENDING;
         return new PaymentResponse(
                 payment.getId(),
                 payment.getExchangeRequest().getId(),
@@ -44,7 +58,15 @@ public record PaymentResponse(
                 viewerPays,
                 payment.getPayer().getFullName(),
                 payment.getPayee().getFullName(),
-                viewerPays && payment.getStatus() == PaymentStatus.PENDING ? checkoutUrl : null,
+                payable ? payment.getCheckoutUrl() : null,
+                payable ? payment.getQrCode() : null,
+                payment.getPaidAmount(),
+                payment.getNote(),
+                payment.getPayoutReference(),
+                payment.getPayoutAt(),
+                payment.getRefundAmount(),
+                payment.getRefundReference(),
+                payment.getRefundedAt(),
                 payment.getCreatedAt(),
                 payment.getExpiresAt(),
                 payment.getPaidAt(),

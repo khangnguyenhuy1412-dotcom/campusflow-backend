@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class AssistantServiceTest {
 
     private static ItemSummaryResponse item(long id) {
-        return new ItemSummaryResponse(id, "Item " + id, null, null, null, null, null, null, null, null, null);
+        return new ItemSummaryResponse(id, "Item " + id, null, null, null, null, null, false, null, null, null, null);
     }
 
     @Test
