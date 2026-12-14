@@ -83,4 +83,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     boolean existsByTargetReview_IdAndStatus(Long reviewId, ReportStatus status);
 
     boolean existsByTargetReview_Id(Long reviewId);
+
+    @EntityGraph(attributePaths = {"reporter"})
+    List<Report> findByTargetReview_IdOrderByIdAsc(Long reviewId);
 }
