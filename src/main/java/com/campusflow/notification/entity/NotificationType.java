@@ -61,7 +61,11 @@ public enum NotificationType {
     /** Emailed: the user spoiled a deal (counted towards a temporary trading block). */
     DEAL_STRIKE(true),
     /** Emailed: a staff warning about the user's behaviour. */
-    ACCOUNT_WARNING(true);
+    ACCOUNT_WARNING(true),
+    /** The writer changed a review about the user, or marked it resolved. */
+    REVIEW_UPDATED(false),
+    /** The other side wrote privately about a review. */
+    REVIEW_MESSAGE(false);
 
     private final boolean emailed;
 

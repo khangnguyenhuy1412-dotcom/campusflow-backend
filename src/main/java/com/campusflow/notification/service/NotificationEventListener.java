@@ -7,7 +7,9 @@ import com.campusflow.moderation.event.ItemRemovedEvent;
 import com.campusflow.moderation.event.ReportHandledEvent;
 import com.campusflow.review.event.ReviewCreatedEvent;
 import com.campusflow.review.event.ReviewHiddenEvent;
+import com.campusflow.review.event.ReviewMessageEvent;
 import com.campusflow.review.event.ReviewRepliedEvent;
+import com.campusflow.review.event.ReviewUpdatedEvent;
 import com.campusflow.support.event.SupportMessageSentEvent;
 import com.campusflow.wanted.event.WantedMatchFoundEvent;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +63,16 @@ public class NotificationEventListener {
     @EventListener
     public void onReviewReplied(ReviewRepliedEvent event) {
         notificationService.create(NotificationMessages.forReviewReplied(event.review()));
+    }
+
+    @EventListener
+    public void onReviewUpdated(ReviewUpdatedEvent event) {
+        notificationService.create(NotificationMessages.forReviewUpdated(event.review(), event.resolved()));
+    }
+
+    @EventListener
+    public void onReviewMessage(ReviewMessageEvent event) {
+        notificationService.create(NotificationMessages.forReviewMessage(event.review(), event.senderId()));
     }
 
     @EventListener
