@@ -6,6 +6,7 @@ import com.campusflow.storage.ImageProcessor;
 import com.campusflow.storage.ImageProcessor.ProcessedImage;
 import com.campusflow.storage.StoredFileCleanup;
 import com.campusflow.user.dto.NotificationSettingsRequest;
+import com.campusflow.review.repository.ReviewRepository;
 import com.campusflow.user.dto.PublicProfileResponse;
 import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
@@ -29,6 +30,7 @@ public class UserService {
     private final ImageProcessor imageProcessor;
     private final FileStorage fileStorage;
     private final StoredFileCleanup storedFileCleanup;
+    private final ReviewRepository reviewRepository;
 
     @Transactional(readOnly = true)
     public UserResponse getById(Long id) {
@@ -37,7 +39,18 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PublicProfileResponse getPublicProfile(Long id) {
-        return PublicProfileResponse.from(getActiveUser(id), followRepository.countByIdFollowedId(id));
+        long via = 0;
+        long inPerson = 0;
+        long unconfirmed = 0;
+        for (ReviewRepository.KindCount count : reviewRepository.countByKind(id)) {
+            switch (count.getKind()) {
+                case VIA_CAMPUSFLOW -> via = count.getCount();
+                case IN_PERSON -> inPerson = count.getCount();
+                case UNCONFIRMED -> unconfirmed = count.getCount();
+            }
+        }
+        return PublicProfileResponse.from(getActiveUser(id), followRepository.countByIdFollowedId(id),
+                new PublicProfileResponse.ReviewBreakdown(via, inPerson, unconfirmed));
     }
 
     @Transactional

@@ -79,4 +79,8 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     long countByTargetUser_IdAndAutomaticFalseAndStatus(Long userId, ReportStatus status);
 
     List<Report> findTop10ByTargetUser_IdAndAutomaticFalseOrderByIdDesc(Long userId);
+
+    boolean existsByTargetReview_IdAndStatus(Long reviewId, ReportStatus status);
+
+    boolean existsByTargetReview_Id(Long reviewId);
 }
