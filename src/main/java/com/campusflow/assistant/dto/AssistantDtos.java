@@ -26,7 +26,8 @@ public final class AssistantDtos {
      */
     public record ChatRequest(
             @NotEmpty @Size(max = 20) List<@Valid ChatTurn> messages,
-            Long contextItemId) {
+            Long contextItemId,
+            Long contextExchangeId) {
     }
 
     /**

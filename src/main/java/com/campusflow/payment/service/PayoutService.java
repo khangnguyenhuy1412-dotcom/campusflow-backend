@@ -3,6 +3,9 @@ package com.campusflow.payment.service;
 import com.campusflow.audit.entity.AuditAction;
 import com.campusflow.audit.service.AuditService;
 import com.campusflow.common.exception.ApiException;
+import com.campusflow.exchange.entity.ExchangeRequest;
+import com.campusflow.moderation.entity.ReportStatus;
+import com.campusflow.moderation.repository.ReportRepository;
 import com.campusflow.payment.dto.PayoutAccountRequest;
 import com.campusflow.payment.dto.PayoutAccountResponse;
 import com.campusflow.payment.dto.PayoutQueueEntry;
@@ -19,6 +22,7 @@ import com.campusflow.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -47,11 +51,19 @@ public class PayoutService {
     private final AuditService auditService;
     private final ApplicationEventPublisher events;
     private final Duration coolingOff;
+    private final ReportRepository reportRepository;
+
+    static final Duration NEW_ACCOUNT = Duration.ofDays(14);
+    static final Duration RECENT_BANK_CHANGE = Duration.ofDays(7);
+    /** Paid and completed within this time: worth a look (could be two accounts of one person). */
+    static final Duration QUICK_COMPLETION = Duration.ofMinutes(30);
+    static final BigDecimal LARGE_AMOUNT = BigDecimal.valueOf(5_000_000);
 
     public PayoutService(PaymentRepository paymentRepository, PayoutAccountRepository accountRepository,
             SupportTicketRepository ticketRepository, UserRepository userRepository, AuditService auditService,
-            ApplicationEventPublisher events,
+            ApplicationEventPublisher events, ReportRepository reportRepository,
             @Value("${app.payment.payout-account-cooling-off:24h}") Duration coolingOff) {
+        this.reportRepository = reportRepository;
         this.paymentRepository = paymentRepository;
         this.accountRepository = accountRepository;
         this.ticketRepository = ticketRepository;
@@ -178,7 +190,35 @@ public class PayoutService {
                 problems,
                 waiting ? blockedReason(payment, account, problems, now) : null,
                 payment.getPaidAt(),
-                payment.getGatewayReference());
+                payment.getGatewayReference(),
+                waiting ? riskFlags(payment, recipient, account, refund, now) : List.of());
+    }
+
+    /** Simple warning signs; the admin decides whether they matter for this transfer. */
+    private List<String> riskFlags(Payment payment, User recipient, Optional<PayoutAccount> account, boolean refund, Instant now) {
+        List<String> flags = new ArrayList<>();
+        if (recipient.getCreatedAt() != null && recipient.getCreatedAt().isAfter(now.minus(NEW_ACCOUNT))) {
+            flags.add("NEW_ACCOUNT");
+        }
+        if (account.isPresent() && account.get().getUpdatedAt().isAfter(now.minus(RECENT_BANK_CHANGE))) {
+            flags.add("BANK_ACCOUNT_CHANGED_RECENTLY");
+        }
+        ExchangeRequest deal = payment.getExchangeRequest();
+        if (!refund && !deal.isReceiverConfirmed()) {
+            flags.add("NOT_CONFIRMED_BY_BUYER");
+        }
+        if (!refund && payment.getPaidAt() != null && deal.getCompletedAt() != null
+                && deal.getCompletedAt().isBefore(payment.getPaidAt().plus(QUICK_COMPLETION))) {
+            flags.add("QUICK_COMPLETION");
+        }
+        if (reportRepository.countByTargetUser_IdAndAutomaticFalseAndStatus(recipient.getId(), ReportStatus.OPEN) > 0) {
+            flags.add("OPEN_REPORTS");
+        }
+        BigDecimal amount = refund ? payment.refundDue() : payment.payoutDue();
+        if (amount != null && amount.compareTo(LARGE_AMOUNT) >= 0) {
+            flags.add("LARGE_AMOUNT");
+        }
+        return flags;
     }
 
     private String blockedReason(Payment payment, Optional<PayoutAccount> account, long openProblems, Instant now) {
