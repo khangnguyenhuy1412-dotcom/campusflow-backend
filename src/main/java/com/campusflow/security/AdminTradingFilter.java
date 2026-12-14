@@ -40,7 +40,8 @@ public class AdminTradingFilter extends OncePerRequestFilter {
             "/api/ai/**",
             "/api/users/me/favorites/**",
             "/api/users/{id}/follow",
-            "/api/blocks/**");
+            "/api/blocks/**",
+            "/api/users/me/payout-account"); // admins are never paid
 
     private final SecurityErrorHandler securityErrorHandler;
 

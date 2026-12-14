@@ -17,7 +17,7 @@ public class MockPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public String checkoutUrl(Payment payment) {
-        return "/payments/" + payment.getTxnRef();
+    public void open(Payment payment) {
+        payment.setCheckoutUrl("/payments/" + payment.getTxnRef());
     }
 }

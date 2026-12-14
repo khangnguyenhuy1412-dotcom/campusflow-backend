@@ -4,10 +4,13 @@ import com.campusflow.block.service.BlockService;
 import com.campusflow.common.dto.PageQuery;
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.exception.ApiException;
-import com.campusflow.common.util.Hashing;
+import com.campusflow.exchange.config.ExchangeProperties;
+import com.campusflow.audit.entity.AuditAction;
+import com.campusflow.audit.service.AuditService;
 import com.campusflow.exchange.dto.CreateExchangeRequest;
+import com.campusflow.exchange.dto.StaffDealDecisionRequest;
+import com.campusflow.exchange.entity.DeliveryMethod;
 import com.campusflow.exchange.dto.ExchangeRequestResponse;
-import com.campusflow.exchange.dto.HandoverCodeResponse;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.event.ExchangeEvent;
@@ -17,17 +20,17 @@ import com.campusflow.item.entity.Item;
 import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.entity.ItemType;
 import com.campusflow.item.repository.ItemRepository;
+import com.campusflow.trust.service.TrustService;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -57,13 +60,6 @@ public class ExchangeService {
 
     private static final Set<ExchangeStatus> ACTIVE = EnumSet.of(ExchangeStatus.PENDING, ExchangeStatus.ACCEPTED);
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
-    /** No 0/O or 1/I, so the code is easy to read out and type at a meetup. */
-    private static final String HANDOVER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final int HANDOVER_CODE_LENGTH = 8;
-    private static final Duration HANDOVER_CODE_TTL = Duration.ofMinutes(10);
-    private static final int MAX_HANDOVER_ATTEMPTS = 5;
-    private static final String HANDOVER_QR_PREFIX = "campusflow:handover:";
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ExchangeRequestRepository exchangeRequestRepository;
     private final ItemRepository itemRepository;
@@ -71,8 +67,10 @@ public class ExchangeService {
     private final ApplicationEventPublisher events;
     private final EntityManager entityManager;
     private final BlockService blockService;
-    private final QrCodeGenerator qrCodeGenerator;
     private final PriceOfferRepository priceOfferRepository;
+    private final ExchangeProperties properties;
+    private final AuditService auditService;
+    private final TrustService trustService;
 
     @Transactional
     public ExchangeRequestResponse create(Long userId, CreateExchangeRequest request) {
@@ -86,11 +84,30 @@ public class ExchangeService {
             throw ApiException.conflict("This item is no longer available");
         }
         blockService.requireNoBlock(userId, item.getOwner().getId());
+        trustService.requireCanTrade(userId);
         if (exchangeRequestRepository.existsByItemIdAndRequesterIdAndStatusIn(item.getId(), userId, ACTIVE)) {
             throw ApiException.conflict("You already have an open request for this item");
         }
+        int maxOpen = trustService.maxOpenRequests(userId);
+        if (exchangeRequestRepository.countByRequesterIdAndStatus(userId, ExchangeStatus.PENDING) >= maxOpen) {
+            throw ApiException.conflict("You can have at most " + maxOpen
+                    + " requests waiting for an answer; wait for replies or withdraw one");
+        }
 
         Item offeredItem = resolveOfferedItem(userId, item, request.offeredItemId());
+        DeliveryMethod deliveryMethod = request.deliveryMethod() == null ? DeliveryMethod.MEETUP : request.deliveryMethod();
+        String shippingAddress = trimToNull(request.shippingAddress());
+        if (deliveryMethod == DeliveryMethod.SHIPPING) {
+            requireNegotiable(item, "Only priced listings can be shipped, because the price is paid online");
+            if (!item.isShippingAvailable()) {
+                throw ApiException.badRequest("The seller does not ship this item; ask for a meetup instead");
+            }
+            if (shippingAddress == null || shippingAddress.length() < 10) {
+                throw ApiException.badRequest("Enter the recipient's name, phone number and full address for shipping");
+            }
+        } else {
+            shippingAddress = null;
+        }
         BigDecimal offerPrice = request.offerPrice();
         if (offerPrice != null) {
             requireNegotiable(item);
@@ -106,6 +123,8 @@ public class ExchangeService {
                 .message(trimToNull(request.message()))
                 .offerPrice(offerPrice)
                 .offerBy(offerPrice == null ? null : OfferParty.REQUESTER)
+                .deliveryMethod(deliveryMethod)
+                .shippingAddress(shippingAddress)
                 .build());
         if (offerPrice != null) {
             priceOfferRepository.save(PriceOffer.builder().exchangeRequest(saved).byOwner(false).amount(offerPrice).build());
@@ -126,6 +145,7 @@ public class ExchangeService {
         if (request.getOfferBy() == OfferParty.OWNER) {
             throw ApiException.conflict("Waiting for the buyer to answer your counter-offer");
         }
+        trustService.requireCanTrade(userId);
         return acceptDeal(request, userId);
     }
 
@@ -201,6 +221,11 @@ public class ExchangeService {
         if (item.getItemType() == ItemType.SALE) {
             request.setAgreedPrice(request.getOfferPrice() != null ? request.getOfferPrice() : item.getPrice());
         }
+        Instant now = Instant.now();
+        request.setAcceptedAt(now);
+        if (item.getItemType() == ItemType.SALE && request.requiresPrepayment()) {
+            request.setPayBy(now.plus(properties.payWindow()));
+        }
         transition(request, ExchangeStatus.ACCEPTED, ExchangeEventType.ACCEPTED, actorId);
         exchangeRequestRepository.findByItemIdAndStatus(item.getId(), ExchangeStatus.PENDING).stream()
                 .filter(other -> !other.getId().equals(request.getId()))
@@ -210,8 +235,12 @@ public class ExchangeService {
 
     /** Only priced SALE listings can be negotiated. */
     private static void requireNegotiable(Item item) {
+        requireNegotiable(item, "Only priced listings can be negotiated");
+    }
+
+    private static void requireNegotiable(Item item, String message) {
         if (item.getItemType() != ItemType.SALE || item.getPrice() == null || item.getPrice().signum() <= 0) {
-            throw ApiException.badRequest("Only priced listings can be negotiated");
+            throw ApiException.badRequest(message);
         }
     }
 
@@ -226,6 +255,8 @@ public class ExchangeService {
     /**
      * The requester can withdraw a pending or accepted request; the owner can cancel an
      * accepted deal (a pending one is rejected instead). Reserved items become available again.
+     * Once a parcel is on its way the buyer can no longer cancel (they report a problem instead);
+     * the seller still can, which refunds the buyer.
      */
     @Transactional
     public ExchangeRequestResponse cancel(Long userId, Long requestId) {
@@ -236,82 +267,244 @@ public class ExchangeService {
         if (!allowed) {
             throw ApiException.conflict("This request cannot be cancelled in status " + request.getStatus());
         }
+        if (request.isRequester(userId) && request.getShippedAt() != null) {
+            throw ApiException.conflict("The item has been shipped; report a problem to the team instead of cancelling");
+        }
+        cancelDeal(request, ExchangeEventType.CANCELLED, userId);
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    private void cancelDeal(ExchangeRequest request, ExchangeEventType type, Long actorId) {
         if (request.getStatus() == ExchangeStatus.ACCEPTED) {
             request.getItem().setStatus(ItemStatus.AVAILABLE);
             if (request.getOfferedItem() != null) {
                 request.getOfferedItem().setStatus(ItemStatus.AVAILABLE);
             }
         }
-        transition(request, ExchangeStatus.CANCELLED, ExchangeEventType.CANCELLED, userId);
+        transition(request, ExchangeStatus.CANCELLED, type, actorId);
+    }
+
+    /**
+     * The giver says the item was handed over. Nothing is completed yet: the receiver confirms, or
+     * the deal completes by itself after the confirmation window (app.exchanges.confirm-window) unless the receiver objects.
+     */
+    @Transactional
+    public ExchangeRequestResponse markDelivered(Long userId, Long requestId) {
+        ExchangeRequest request = lockAsOwner(userId, requestId);
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.isShipping()) {
+            throw ApiException.badRequest("For a shipped item, mark it as shipped with the tracking code");
+        }
+        if (request.getDeliveredAt() != null) {
+            throw ApiException.conflict("You already marked this deal as delivered");
+        }
+        request.setDeliveredAt(Instant.now());
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.DELIVERED, userId));
         return ExchangeRequestResponse.from(request, userId);
     }
 
-    /** Owner confirms the hand-over. Both items are marked as completed and can be reviewed. */
+    /**
+     * The seller sent a SHIPPING deal's item, after the buyer paid, and enters the carrier and the
+     * waybill number. This counts as "delivered": the buyer confirms on arrival, or the deal completes
+     * by itself after the shipping confirmation window.
+     */
     @Transactional
-    public ExchangeRequestResponse complete(Long userId, Long requestId) {
+    public ExchangeRequestResponse markShipped(Long userId, Long requestId, String carrier, String trackingCode) {
         ExchangeRequest request = lockAsOwner(userId, requestId);
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (!request.isShipping()) {
+            throw ApiException.badRequest("This deal is a meetup; mark it as delivered after handing the item over");
+        }
+        if (request.getPaidAt() == null) {
+            throw ApiException.conflict("Wait for the buyer's payment before shipping the item");
+        }
+        if (request.getShippedAt() != null) {
+            throw ApiException.conflict("You already marked this item as shipped");
+        }
+        Instant now = Instant.now();
+        request.setShippedAt(now);
+        request.setDeliveredAt(now);
+        request.setShippingCarrier(carrier.strip());
+        request.setTrackingCode(trackingCode.strip().toUpperCase(Locale.ROOT));
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.SHIPPED, userId));
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    /**
+     * The buyer's online payment arrived (called by the payment module). A SHIPPING seller can ship
+     * from now on, and must do so within the ship window.
+     */
+    @Transactional
+    public void recordPayment(Long requestId, Instant paidAt) {
+        exchangeRequestRepository.findById(requestId)
+                .filter(request -> request.getPaidAt() == null)
+                .ifPresent(request -> request.setPaidAt(paidAt));
+    }
+
+    /**
+     * The receiver confirms they got the item (after checking it). This is the only way a person
+     * completes a deal, so a seller can never release a held payment on their own.
+     */
+    @Transactional
+    public ExchangeRequestResponse confirmReceived(Long userId, Long requestId) {
+        ExchangeRequest request = lockAsRequester(userId, requestId);
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.isShipping() && request.getShippedAt() == null) {
+            throw ApiException.conflict("The item has not been shipped yet");
+        }
+        request.setReceiverConfirmed(true);
         finish(request, userId);
         return ExchangeRequestResponse.from(request, userId);
     }
 
     /**
-     * Owner (giver) creates a short-lived code for the meetup. A new code replaces the previous one
-     * and resets the attempt counter.
+     * The receiver says they did not get the item after the giver marked it as delivered. The
+     * delivery mark is cleared and the deal will not complete automatically any more; it ends when
+     * the receiver confirms after all, or when either side cancels (a held payment is refunded).
      */
     @Transactional
-    public HandoverCodeResponse issueHandoverCode(Long userId, Long requestId) {
-        ExchangeRequest request = lockAsOwner(userId, requestId);
+    public ExchangeRequestResponse reportNotReceived(Long userId, Long requestId) {
+        ExchangeRequest request = lockAsRequester(userId, requestId);
         requireStatus(request, ExchangeStatus.ACCEPTED);
-        StringBuilder code = new StringBuilder(HANDOVER_CODE_LENGTH);
-        for (int i = 0; i < HANDOVER_CODE_LENGTH; i++) {
-            code.append(HANDOVER_ALPHABET.charAt(SECURE_RANDOM.nextInt(HANDOVER_ALPHABET.length())));
+        if (request.getDeliveredAt() == null) {
+            throw ApiException.conflict("The giver has not marked this deal as delivered");
         }
-        Instant expiresAt = Instant.now().plus(HANDOVER_CODE_TTL);
-        request.setHandoverCodeHash(Hashing.sha256Hex(code.toString()));
-        request.setHandoverCodeExpiresAt(expiresAt);
-        request.setHandoverAttempts(0);
-
-        String payload = HANDOVER_QR_PREFIX + request.getId() + ":" + code;
-        return new HandoverCodeResponse(code.toString(), payload, qrCodeGenerator.toPngDataUrl(payload), expiresAt);
+        request.setDeliveredAt(null);
+        request.setReceiverObjected(true);
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.NOT_RECEIVED, userId));
+        return ExchangeRequestResponse.from(request, userId);
     }
 
     /**
-     * Requester (receiver) confirms the hand-over with the giver's code, which completes the deal
-     * as "verified at a meetup". Wrong codes are counted even though an error is returned.
+     * Completes deals whose receiver did not answer within the confirmation window (app.exchanges.confirm-window) after the giver
+     * marked them as delivered, and never objected. Run periodically by {@code ExchangeAutoCompleteJob}.
      */
-    @Transactional(noRollbackFor = ApiException.class)
-    public ExchangeRequestResponse confirmHandover(Long userId, Long requestId, String submitted) {
-        ExchangeRequest request = lock(loadAsParticipant(userId, requestId));
-        if (!request.isRequester(userId)) {
-            throw ApiException.forbidden("Only the receiver confirms the hand-over, using the giver's code");
+    @Transactional
+    public int completeUnanswered(Instant now) {
+        // Candidates by the shorter window; each deal is then checked against its own window
+        Instant latestDeadline = now.minus(min(properties.confirmWindow(), properties.shippingConfirmWindow()));
+        int completed = 0;
+        for (ExchangeRequest candidate : exchangeRequestRepository.findUnansweredDeliveries(latestDeadline)) {
+            ExchangeRequest request = lock(candidate);
+            Instant deadline = now.minus(properties.confirmWindowFor(request.isShipping()));
+            boolean stillDue = request.getStatus() == ExchangeStatus.ACCEPTED && !request.isReceiverObjected()
+                    && request.getDeliveredAt() != null && !request.getDeliveredAt().isAfter(deadline);
+            if (stillDue) {
+                finish(request, null);
+                completed++;
+            }
+        }
+        return completed;
+    }
+
+    /**
+     * Cancels SHIPPING deals the buyer paid for but the seller did not ship within the ship window;
+     * the payment then waits for a refund to the buyer. Run with {@link #completeUnanswered}.
+     */
+    @Transactional
+    public int cancelUnshipped(Instant now) {
+        Instant deadline = now.minus(properties.shipWindow());
+        int cancelled = 0;
+        for (ExchangeRequest candidate : exchangeRequestRepository.findUnshipped(deadline)) {
+            ExchangeRequest request = lock(candidate);
+            boolean stillDue = request.getStatus() == ExchangeStatus.ACCEPTED && request.getShippedAt() == null
+                    && request.getPaidAt() != null && !request.getPaidAt().isAfter(deadline);
+            if (stillDue) {
+                cancelDeal(request, ExchangeEventType.SHIP_OVERDUE, null);
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    /**
+     * Cancels deals that had to be paid online first but were not paid by their deadline; the item
+     * is available again and the buyer gets a strike. Run with {@link #completeUnanswered}.
+     */
+    @Transactional
+    public int cancelUnpaid(Instant now) {
+        int cancelled = 0;
+        for (ExchangeRequest candidate : exchangeRequestRepository.findUnpaid(now)) {
+            ExchangeRequest request = lock(candidate);
+            boolean stillDue = request.getStatus() == ExchangeStatus.ACCEPTED && request.getPaidAt() == null
+                    && request.getPayBy() != null && !request.getPayBy().isAfter(now);
+            if (stillDue) {
+                cancelDeal(request, ExchangeEventType.PAYMENT_OVERDUE, null);
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    /**
+     * Accepted meetup deals nobody moved forward (no hand-over, no objection) are first reminded,
+     * then cancelled so the item is not reserved forever. Nobody gets a strike: it is unclear whose
+     * fault it was; a side that was let down reports a problem instead.
+     */
+    @Transactional
+    public int handleStale(Instant now) {
+        int changed = 0;
+        for (ExchangeRequest candidate : exchangeRequestRepository.findStale(now.minus(properties.staleAfter()))) {
+            ExchangeRequest request = lock(candidate);
+            boolean stale = request.getStatus() == ExchangeStatus.ACCEPTED && !request.isShipping()
+                    && request.getDeliveredAt() == null && !request.isReceiverObjected();
+            if (!stale) {
+                continue;
+            }
+            if (request.getStaleRemindedAt() == null) {
+                request.setStaleRemindedAt(now);
+                events.publishEvent(new ExchangeEvent(request, ExchangeEventType.STALE_REMINDER, null));
+                changed++;
+            } else if (!request.getStaleRemindedAt().isAfter(now.minus(properties.staleGrace()))) {
+                cancelDeal(request, ExchangeEventType.STALE_CANCELLED, null);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Staff end an accepted deal that the two sides cannot settle (a reported problem): refund the
+     * buyer (the deal is cancelled) or release the money to the seller (the deal is completed). Staff
+     * never decide a deal they take part in.
+     */
+    @Transactional
+    public ExchangeRequestResponse decideByStaff(Long staffId, Long requestId, StaffDealDecisionRequest.Outcome outcome,
+            String reason) {
+        ExchangeRequest request = lock(load(requestId));
+        if (request.isParticipant(staffId)) {
+            throw ApiException.forbidden("You cannot decide a deal you take part in");
         }
         requireStatus(request, ExchangeStatus.ACCEPTED);
-        if (request.getHandoverCodeHash() == null || request.getHandoverCodeExpiresAt().isBefore(Instant.now())
-                || request.getHandoverAttempts() >= MAX_HANDOVER_ATTEMPTS) {
-            throw ApiException.badRequest("The code is invalid or expired. Ask the giver to show a new one");
+        if (outcome == StaffDealDecisionRequest.Outcome.REFUND_BUYER) {
+            cancelDeal(request, ExchangeEventType.STAFF_CANCELLED, staffId);
+        } else {
+            finish(request, staffId, ExchangeEventType.STAFF_COMPLETED);
         }
-        String code = submitted.strip().toUpperCase(Locale.ROOT);
-        String qrPrefix = (HANDOVER_QR_PREFIX + request.getId() + ":").toUpperCase(Locale.ROOT);
-        if (code.startsWith(qrPrefix)) {
-            code = code.substring(qrPrefix.length());
+        auditService.record(staffId, outcome == StaffDealDecisionRequest.Outcome.REFUND_BUYER
+                        ? AuditAction.DEAL_CANCELLED_BY_STAFF : AuditAction.DEAL_COMPLETED_BY_STAFF,
+                "EXCHANGE", requestId, reason.strip());
+        return ExchangeRequestResponse.from(request, staffId);
+    }
+
+    /** A participant reported a problem to the team: the deal must not complete by itself meanwhile. */
+    @Transactional
+    public void holdForProblem(Long requestId) {
+        ExchangeRequest request = lock(load(requestId));
+        if (request.getStatus() == ExchangeStatus.ACCEPTED) {
+            request.setReceiverObjected(true);
         }
-        if (!Hashing.matches(request.getHandoverCodeHash(), Hashing.sha256Hex(code))) {
-            request.setHandoverAttempts(request.getHandoverAttempts() + 1);
-            throw ApiException.badRequest("Wrong code, "
-                    + Math.max(0, MAX_HANDOVER_ATTEMPTS - request.getHandoverAttempts()) + " attempt(s) left");
-        }
-        request.setHandoverCodeHash(null);
-        request.setHandoverCodeExpiresAt(null);
-        request.setHandoverVerified(true);
-        finish(request, userId);
-        return ExchangeRequestResponse.from(request, userId);
     }
 
     /** Marks an accepted deal as completed and both items as traded. */
     private void finish(ExchangeRequest request, Long actorId) {
+        finish(request, actorId, ExchangeEventType.COMPLETED);
+    }
+
+    private void finish(ExchangeRequest request, Long actorId, ExchangeEventType type) {
         requireStatus(request, ExchangeStatus.ACCEPTED);
-        request.setCompletedAt(java.time.Instant.now());
-        transition(request, ExchangeStatus.COMPLETED, ExchangeEventType.COMPLETED, actorId);
+        request.setCompletedAt(Instant.now());
+        transition(request, ExchangeStatus.COMPLETED, type, actorId);
         markTraded(request.getItem());
         if (request.getOfferedItem() != null) {
             markTraded(request.getOfferedItem());
@@ -432,6 +625,14 @@ public class ExchangeService {
         return lock(loadAsOwner(userId, requestId));
     }
 
+    private ExchangeRequest lockAsRequester(Long userId, Long requestId) {
+        ExchangeRequest request = loadAsParticipant(userId, requestId);
+        if (!request.isRequester(userId)) {
+            throw ApiException.forbidden("Only the person receiving the item can do this");
+        }
+        return lock(request);
+    }
+
     /**
      * Locks the item rows of a request (SELECT ... FOR UPDATE) before changing it, then reloads the
      * request. Every change to a request goes through here, so actions on the same item run one
@@ -451,6 +652,10 @@ public class ExchangeService {
         if (request.getStatus() != expected) {
             throw ApiException.conflict("Request must be " + expected + " but is " + request.getStatus());
         }
+    }
+
+    private static Duration min(Duration a, Duration b) {
+        return a.compareTo(b) <= 0 ? a : b;
     }
 
     private static String trimToNull(String value) {

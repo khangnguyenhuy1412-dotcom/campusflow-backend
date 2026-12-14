@@ -26,6 +26,8 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_ENDPOINTS = {
             "/api/auth/**",
+            // Called by payOS without a login; every request is checked by its HMAC signature
+            "/api/payments/payos/webhook",
             "/uploads/**",
             "/actuator/health",
             // WebSocket handshake; the JWT is checked on the STOMP CONNECT frame instead

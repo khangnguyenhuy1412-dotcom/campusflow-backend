@@ -1,5 +1,8 @@
 package com.campusflow.notification.service;
 
+import com.campusflow.payment.entity.Payment;
+import com.campusflow.payment.event.PaymentEvent;
+import java.util.Optional;
 import com.campusflow.comment.entity.ItemComment;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.event.ExchangeEvent;
@@ -85,17 +88,135 @@ public final class NotificationMessages {
                     "Yêu cầu đã bị hủy",
                     itemTitle + " không còn trên CampusFlow nên yêu cầu của bạn đã bị hủy.",
                     null, item, request);
-            case COMPLETED -> {
-                // Either side can complete (owner directly, receiver with the meetup code): tell the other one
-                boolean byRequester = request.isRequester(event.actorId());
-                User actor = byRequester ? requester : owner;
-                User recipient = byRequester ? owner : requester;
-                yield new NotificationDraft(recipient, NotificationType.EXCHANGE_COMPLETED,
-                        "Giao dịch hoàn tất",
-                        "Giao dịch " + itemTitle + " với " + actor.getFullName()
-                                + " đã hoàn tất. Hãy để lại đánh giá cho họ!",
-                        actor, item, request);
-            }
+            case DELIVERED -> new NotificationDraft(requester, NotificationType.EXCHANGE_DELIVERED,
+                    "Bạn đã nhận được " + itemTitle + " chưa?",
+                    owner.getFullName() + " báo đã giao " + itemTitle + ". Kiểm tra đồ rồi bấm \"Đã nhận được đồ\", hoặc"
+                            + " \"Chưa nhận được\" nếu có vấn đề. Sau 3 ngày không phản hồi, giao dịch sẽ tự hoàn tất.",
+                    owner, item, request);
+            case NOT_RECEIVED -> new NotificationDraft(owner, NotificationType.EXCHANGE_NOT_RECEIVED,
+                    "Người nhận báo chưa nhận được đồ",
+                    requester.getFullName() + " báo chưa nhận được " + itemTitle
+                            + ". Hãy nhắn tin để hẹn lại, hoặc liên hệ ban quản trị nếu có tranh chấp.",
+                    requester, item, request);
+            case COMPLETED -> event.actorId() == null
+                    // Completed by the system: the receiver did not answer within the confirmation window
+                    ? new NotificationDraft(requester, NotificationType.EXCHANGE_COMPLETED,
+                            "Giao dịch đã tự động hoàn tất",
+                            "Giao dịch " + itemTitle + " đã tự hoàn tất vì bạn không phản hồi trong "
+                                    + (request.isShipping() ? "7" : "3") + " ngày sau khi "
+                                    + owner.getFullName() + (request.isShipping() ? " gửi hàng" : " báo đã giao")
+                                    + ". Hãy để lại đánh giá cho họ!",
+                            owner, item, request)
+                    // The receiver confirmed receipt: tell the giver
+                    : new NotificationDraft(owner, NotificationType.EXCHANGE_COMPLETED,
+                            "Giao dịch hoàn tất",
+                            requester.getFullName() + " đã xác nhận nhận được " + itemTitle
+                                    + ". Hãy để lại đánh giá cho họ!",
+                            requester, item, request);
+            case PAYMENT_OVERDUE -> new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
+                    "Giao dịch đã hủy vì quá hạn thanh toán",
+                    "Bạn chưa thanh toán " + itemTitle + " trong hạn nên giao dịch đã tự hủy và món đồ mở bán lại."
+                            + " Việc này được ghi nhận là 1 lượt bùng.",
+                    null, item, request);
+            case STALE_REMINDER -> new NotificationDraft(requester, NotificationType.EXCHANGE_STALE,
+                    "Giao dịch " + itemTitle + " đang bị bỏ dở",
+                    "Đã 1 tuần kể từ khi chốt mà chưa bàn giao. Hãy hẹn gặp với " + owner.getFullName()
+                            + ", hoặc báo vấn đề nếu bị bùng. Sau 3 ngày nữa giao dịch sẽ tự hủy.",
+                    null, item, request);
+            case STALE_CANCELLED -> new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
+                    "Giao dịch đã tự hủy",
+                    "Giao dịch " + itemTitle + " đã tự hủy vì không có bàn giao nào sau khi chốt."
+                            + " Nếu bạn đã thanh toán online, tiền sẽ được hoàn lại.",
+                    null, item, request);
+            case SHIPPED -> new NotificationDraft(requester, NotificationType.EXCHANGE_SHIPPED,
+                    itemTitle + " đã được gửi đi",
+                    owner.getFullName() + " đã gửi hàng qua " + request.getShippingCarrier() + ", mã vận đơn "
+                            + request.getTrackingCode() + ". Nhận hàng và kiểm tra xong thì bấm \"Đã nhận được đồ\";"
+                            + " có vấn đề thì bấm \"Báo vấn đề\". Sau 7 ngày không phản hồi, giao dịch sẽ tự hoàn tất.",
+                    owner, item, request);
+            case SHIP_OVERDUE -> new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
+                    "Giao dịch đã hủy vì người bán chưa gửi hàng",
+                    owner.getFullName() + " không gửi " + itemTitle + " đúng hạn nên giao dịch đã tự hủy."
+                            + " Tiền bạn đã trả sẽ được hoàn lại; hãy kiểm tra tài khoản nhận tiền trong Cài đặt.",
+                    null, item, request);
+            case STAFF_CANCELLED -> new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
+                    "Ban quản trị đã hủy giao dịch",
+                    "Sau khi xem xét, ban quản trị đã hủy giao dịch " + itemTitle
+                            + ". Nếu bạn đã thanh toán online, tiền sẽ được hoàn lại cho bạn.",
+                    null, item, request);
+            case STAFF_COMPLETED -> new NotificationDraft(owner, NotificationType.EXCHANGE_COMPLETED,
+                    "Ban quản trị đã hoàn tất giao dịch",
+                    "Sau khi xem xét, ban quản trị đã hoàn tất giao dịch " + itemTitle
+                            + ". Nếu người mua đã thanh toán online, tiền sẽ được chuyển cho bạn.",
+                    null, item, request);
+        };
+    }
+
+    /** Staff decisions concern both sides; the side not covered by {@link #forExchange} is told too. */
+    public static Optional<NotificationDraft> forExchangeOtherSide(ExchangeEvent event) {
+        ExchangeRequest request = event.request();
+        String itemTitle = quote(request.getItem().getTitle());
+        return switch (event.type()) {
+            case STAFF_CANCELLED -> Optional.of(new NotificationDraft(request.getOwner(),
+                    NotificationType.EXCHANGE_CANCELLED, "Ban quản trị đã hủy giao dịch",
+                    "Sau khi xem xét báo cáo, ban quản trị đã hủy giao dịch " + itemTitle
+                            + " và hoàn tiền cho người mua (nếu đã thanh toán online).",
+                    null, request.getItem(), request));
+            case STAFF_COMPLETED -> Optional.of(new NotificationDraft(request.getRequester(),
+                    NotificationType.EXCHANGE_COMPLETED, "Ban quản trị đã hoàn tất giao dịch",
+                    "Sau khi xem xét báo cáo, ban quản trị đã hoàn tất giao dịch " + itemTitle + ".",
+                    null, request.getItem(), request));
+            case STALE_REMINDER -> Optional.of(new NotificationDraft(request.getOwner(),
+                    NotificationType.EXCHANGE_STALE, "Giao dịch " + itemTitle + " đang bị bỏ dở",
+                    "Đã 1 tuần kể từ khi chốt mà chưa bàn giao. Hãy hẹn gặp với " + request.getRequester().getFullName()
+                            + ", hoặc báo vấn đề nếu bị bùng. Sau 3 ngày nữa giao dịch sẽ tự hủy và món đồ mở bán lại.",
+                    null, request.getItem(), request));
+            case STALE_CANCELLED -> Optional.of(new NotificationDraft(request.getOwner(),
+                    NotificationType.EXCHANGE_CANCELLED, "Giao dịch đã tự hủy",
+                    "Giao dịch " + itemTitle + " đã tự hủy vì không có bàn giao nào sau khi chốt; món đồ đã mở bán lại.",
+                    null, request.getItem(), request));
+            case PAYMENT_OVERDUE -> Optional.of(new NotificationDraft(request.getOwner(),
+                    NotificationType.EXCHANGE_CANCELLED, "Người mua không thanh toán đúng hạn",
+                    "Giao dịch " + itemTitle + " đã tự hủy vì người mua không thanh toán trong hạn; món đồ đã mở bán lại.",
+                    null, request.getItem(), request));
+            case SHIP_OVERDUE -> Optional.of(new NotificationDraft(request.getOwner(),
+                    NotificationType.EXCHANGE_CANCELLED, "Giao dịch đã hủy vì quá hạn gửi hàng",
+                    "Bạn chưa gửi " + itemTitle + " trong hạn sau khi người mua thanh toán nên giao dịch đã tự hủy"
+                            + " và người mua được hoàn tiền.",
+                    null, request.getItem(), request));
+            default -> Optional.empty();
+        };
+    }
+
+    public static NotificationDraft forPayment(PaymentEvent event) {
+        Payment payment = event.payment();
+        ExchangeRequest request = payment.getExchangeRequest();
+        Item item = request.getItem();
+        String itemTitle = quote(item.getTitle());
+        return switch (event.type()) {
+            case RECEIVED -> new NotificationDraft(payment.getPayee(), NotificationType.PAYMENT_RECEIVED,
+                    "Người mua đã thanh toán " + itemTitle,
+                    payment.getPayer().getFullName() + " đã thanh toán " + vnd(payment.getAmount()) + ". "
+                            + (request.isShipping()
+                                    ? "Hãy gửi hàng trong 3 ngày và nhập mã vận đơn, nếu không giao dịch sẽ tự hủy."
+                                    : "CampusFlow giữ tiền đến khi người mua xác nhận đã nhận đồ."),
+                    payment.getPayer(), item, request);
+            case REFUND_PENDING -> new NotificationDraft(payment.getPayer(), NotificationType.PAYMENT_REFUND_PENDING,
+                    "Bạn sẽ được hoàn tiền cho " + itemTitle,
+                    "Khoản " + vnd(payment.refundDue())
+                            + " sẽ được ban quản trị chuyển lại cho bạn. Kiểm tra tài khoản nhận tiền trong Cài đặt"
+                            + " để nhận nhanh hơn.",
+                    null, item, request);
+            case REFUND_SENT -> new NotificationDraft(payment.getPayer(), NotificationType.PAYOUT_SENT,
+                    "Đã hoàn tiền cho " + itemTitle,
+                    "Ban quản trị đã chuyển " + vnd(payment.refundDue()) + " vào tài khoản " + payment.getPayoutAccount()
+                            + " (mã giao dịch " + payment.getRefundReference() + ").",
+                    null, item, request);
+            case PAYOUT_SENT -> new NotificationDraft(payment.getPayee(), NotificationType.PAYOUT_SENT,
+                    "Đã chuyển tiền bán " + itemTitle,
+                    "Ban quản trị đã chuyển " + vnd(payment.payoutDue()) + " vào tài khoản " + payment.getPayoutAccount()
+                            + " (mã giao dịch " + payment.getPayoutReference() + ").",
+                    null, item, request);
         };
     }
 
@@ -124,7 +245,7 @@ public final class NotificationMessages {
         return new NotificationDraft(recipient, NotificationType.MEETUP_REMINDER,
                 "Sắp đến giờ hẹn bàn giao",
                 "Bạn có hẹn lúc " + MEETUP_TIME.format(meetup.getMeetAt()) + " tại " + meetup.placeName() + " cho "
-                        + quote(request.getItem().getTitle()) + ". Nhớ kiểm tra đồ và dùng mã QR để xác nhận bàn giao.",
+                        + quote(request.getItem().getTitle()) + ". Nhớ kiểm tra đồ trước khi bấm \"Đã nhận được đồ\".",
                 null, request.getItem(), request);
     }
 

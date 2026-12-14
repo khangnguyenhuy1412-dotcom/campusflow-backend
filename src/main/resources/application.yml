@@ -78,6 +78,20 @@ app:
     expire-after: ${ITEM_EXPIRE_AFTER:60d}
     # How often an owner may bump a listing back to the top of "newest"
     bump-cooldown: 24h
+  exchanges:
+    # After the giver marks a deal as delivered, the receiver has this long to confirm or object;
+    # without an answer the deal completes by itself (and a held payment goes to the seller)
+    confirm-window: 3d
+    # Shipped items: the buyer has this long after shipping to confirm or report a problem
+    shipping-confirm-window: 7d
+    # Shipping deals: the seller must ship this soon after the buyer paid, or the deal is cancelled and refunded
+    ship-window: 3d
+    # Shipping deals and "prepaid only" listings: the buyer must pay this soon after acceptance, or the deal is cancelled
+    pay-window: 24h
+    # Accepted meetup deals nobody moves forward: remind both sides after stale-after, cancel stale-grace later
+    stale-after: 7d
+    stale-grace: 3d
+    auto-complete-check-every: 15m
   meetups:
     # Both sides are reminded this long before a confirmed meeting
     remind-before: 60m
@@ -90,8 +104,20 @@ app:
     chat-model: ${AI_CHAT_MODEL:claude-haiku-5-5}
     timeout: 25s
   payment:
-    # Simulated gateway for the demo (no real money). Turn off when a real gateway is configured.
+    # Where new payments go: mock (simulator, no real money) or payos (real VietQR bank transfers)
+    provider: ${PAYMENT_PROVIDER:mock}
+    # Money is only transferred to a newly added or changed bank account after this long
+    payout-account-cooling-off: 24h
+    # The simulator's "bank page"; turn off in production
     mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
+    payos:
+      # From the payment channel on my.payos.vn. Secrets: set them in .env / the server, never in git
+      client-id: ${PAYOS_CLIENT_ID:}
+      api-key: ${PAYOS_API_KEY:}
+      checksum-key: ${PAYOS_CHECKSUM_KEY:}
+      base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
+      # Web-app page the buyer returns to after paying; "/{txnRef}" is appended
+      return-url: ${PAYOS_RETURN_URL:http://localhost:5173/payments}
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
   storage:

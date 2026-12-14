@@ -22,6 +22,7 @@ import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.entity.ItemType;
 import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.storage.StoredFileCleanup;
+import com.campusflow.trust.service.TrustService;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
 import com.campusflow.moderation.service.AutoModerationService;
@@ -59,6 +60,9 @@ class ItemServiceTest {
     private ContentFilter contentFilter;
     @Mock
     private AutoModerationService autoModeration;
+    @Mock
+    private TrustService trustService;
+
     @InjectMocks
     private ItemService service;
 

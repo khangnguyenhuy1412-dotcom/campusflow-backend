@@ -1,9 +1,7 @@
 package com.campusflow.payment.entity;
 
-/**
- * Payment gateways. Only a simulated gateway exists for the thesis demo; a real one (VNPay,
- * MoMo) needs a merchant account and would be added as another {@code PaymentGateway}.
- */
+/** Payment gateways: a simulator for demos (no money moves) and payOS (VietQR bank transfer, real money). */
 public enum PaymentProvider {
-    MOCK
+    MOCK,
+    PAYOS
 }

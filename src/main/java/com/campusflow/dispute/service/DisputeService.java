@@ -27,6 +27,7 @@ import com.campusflow.notification.service.NotificationMessages;
 import com.campusflow.notification.service.NotificationService;
 import com.campusflow.storage.AttachmentProcessor;
 import com.campusflow.storage.StoredAttachment;
+import com.campusflow.support.repository.SupportTicketRepository;
 import com.campusflow.user.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,6 +73,7 @@ public class DisputeService {
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
+    private final SupportTicketRepository ticketRepository;
 
     // ------------------------------------------------------------------ deal evidence
 
@@ -192,9 +194,46 @@ public class DisputeService {
     @Transactional
     public List<DealChatMessage> dealChat(Long staffId, Long disputeId) {
         Dispute dispute = load(disputeId);
-        ExchangeRequest deal = dispute.getExchangeRequest();
+        List<DealChatMessage> messages = chatOf(dispute.getExchangeRequest());
+        auditService.record(staffId, AuditAction.DEAL_CHAT_VIEWED, "DISPUTE", disputeId,
+                "read " + messages.size() + " message(s) of the buyer-seller chat");
+        return messages;
+    }
+
+    /**
+     * The buyer-seller chat of a deal someone complained about or reported a problem with, for staff
+     * looking into it. Deals nobody raised are off limits: staff never browse private chats. Audited.
+     */
+    @Transactional
+    public List<DealChatMessage> dealChatForCase(Long staffId, Long exchangeRequestId) {
+        ExchangeRequest deal = loadRaisedCase(exchangeRequestId);
+        List<DealChatMessage> messages = chatOf(deal);
+        auditService.record(staffId, AuditAction.DEAL_CHAT_VIEWED, "EXCHANGE_REQUEST", exchangeRequestId,
+                "read " + messages.size() + " message(s) of the buyer-seller chat");
+        return messages;
+    }
+
+    /** Photos and videos either side attached to a deal that was raised with staff. */
+    @Transactional(readOnly = true)
+    public List<EvidenceResponse> dealEvidenceForCase(Long exchangeRequestId) {
+        ExchangeRequest deal = loadRaisedCase(exchangeRequestId);
+        return evidenceOf(deal, disputeRepository.findByExchangeRequestId(exchangeRequestId).map(Dispute::getCreatedAt).orElse(null));
+    }
+
+    private ExchangeRequest loadRaisedCase(Long exchangeRequestId) {
+        ExchangeRequest deal = exchangeRepository.findWithDetailsById(exchangeRequestId)
+                .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
+        boolean raised = disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()
+                || !ticketRepository.findByRelatedExchangeIdOrderByIdAsc(exchangeRequestId).isEmpty();
+        if (!raised) {
+            throw ApiException.forbidden("Nobody complained about or reported a problem with this deal");
+        }
+        return deal;
+    }
+
+    private List<DealChatMessage> chatOf(ExchangeRequest deal) {
         Long buyerId = deal.getRequester().getId();
-        List<DealChatMessage> messages = conversationRepository.findByItemIdAndBuyerId(deal.getItem().getId(), buyerId)
+        return conversationRepository.findByItemIdAndBuyerId(deal.getItem().getId(), buyerId)
                 .map(conversation -> messageRepository.findByConversationIdOrderByIdAsc(conversation.getId(),
                                 PageRequest.of(0, MAX_DEAL_CHAT_MESSAGES)).stream()
                         .map(message -> new DealChatMessage(message.getId(),
@@ -203,9 +242,6 @@ public class DisputeService {
                                 message.getAttachmentType(), message.getCreatedAt()))
                         .toList())
                 .orElse(List.of());
-        auditService.record(staffId, AuditAction.DEAL_CHAT_VIEWED, "DISPUTE", disputeId,
-                "read " + messages.size() + " message(s) of the buyer-seller chat");
-        return messages;
     }
 
     @Transactional

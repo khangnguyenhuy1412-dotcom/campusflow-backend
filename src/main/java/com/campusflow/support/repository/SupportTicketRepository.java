@@ -41,6 +41,15 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
     @EntityGraph(attributePaths = {"user", "relatedReport", "relatedDispute"})
     List<SupportTicket> findByRelatedDisputeIdOrderByIdAsc(Long disputeId);
 
+    Optional<SupportTicket> findFirstByUserIdAndRelatedExchangeIdAndStatusOrderByIdDesc(Long userId, Long exchangeId,
+            TicketStatus status);
+
+    @EntityGraph(attributePaths = {"user"})
+    List<SupportTicket> findByRelatedExchangeIdOrderByIdAsc(Long exchangeId);
+
+    /** Open problem reports about a deal; while any is open, money for it is not paid out to the seller. */
+    long countByRelatedExchangeIdAndStatus(Long exchangeId, TicketStatus status);
+
     /** Open tickets whose latest user messages no staff member has read yet. */
     @Query("""
             select count(distinct t) from SupportMessage m join m.ticket t
