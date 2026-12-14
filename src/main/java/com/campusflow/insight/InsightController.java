@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class InsightController {
 
     private final InsightService insightService;
+    private final RiskDigestService riskDigestService;
 
     @Operation(summary = "AI safety note for a listing: price, seller trust, description")
     @RateLimit(policy = RateLimitPolicy.AI_INSIGHT, key = RateLimit.Key.USER)
@@ -64,5 +65,19 @@ public class InsightController {
     @PostMapping("/api/moderation/ai/users/{id}/summary")
     public AiInsightResponse staffUserSummary(@PathVariable Long id) {
         return insightService.staffUserSummary(id);
+    }
+
+    @Operation(summary = "AI overview of the money queue and payment patterns across all data (admins)")
+    @RateLimit(policy = RateLimitPolicy.AI_STAFF, key = RateLimit.Key.USER)
+    @PostMapping("/api/admin/ai/payments/digest")
+    public AiInsightResponse paymentDigest() {
+        return riskDigestService.paymentDigest();
+    }
+
+    @Operation(summary = "AI worklist of open complaints and problem reports (staff)")
+    @RateLimit(policy = RateLimitPolicy.AI_STAFF, key = RateLimit.Key.USER)
+    @PostMapping("/api/moderation/ai/cases/digest")
+    public AiInsightResponse caseDigest() {
+        return riskDigestService.caseDigest();
     }
 }
