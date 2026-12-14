@@ -66,7 +66,7 @@ public class SecurityConfig {
             "/api/wanted-posts/**",
             "/api/reviews/**",
             "/api/urgent-requests/**",
-            "/api/ai/listing-suggestion"
+            "/api/ai/**"
     };
 
     @Bean
