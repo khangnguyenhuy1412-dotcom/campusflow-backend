@@ -2,10 +2,9 @@ package com.campusflow.exchange.controller;
 
 import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.web.CurrentUserId;
-import com.campusflow.exchange.dto.ConfirmHandoverRequest;
 import com.campusflow.exchange.dto.CreateExchangeRequest;
+import com.campusflow.exchange.dto.MarkShippedRequest;
 import com.campusflow.exchange.dto.ExchangeRequestResponse;
-import com.campusflow.exchange.dto.HandoverCodeResponse;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.service.ExchangeService;
 import com.campusflow.ratelimit.RateLimit;
@@ -74,6 +73,13 @@ public class ExchangeRequestController {
         return exchangeService.accept(userId, id);
     }
 
+    @Operation(summary = "Seller sent the item (after the buyer paid) and enters the carrier and tracking code")
+    @PostMapping("/{id}/shipped")
+    public ExchangeRequestResponse shipped(@CurrentUserId Long userId, @PathVariable Long id,
+            @Valid @RequestBody MarkShippedRequest request) {
+        return exchangeService.markShipped(userId, id, request.carrier(), request.trackingCode());
+    }
+
     @Operation(summary = "Owner rejects a pending request")
     @PostMapping("/{id}/reject")
     public ExchangeRequestResponse reject(@CurrentUserId Long userId, @PathVariable Long id) {
@@ -106,23 +112,21 @@ public class ExchangeRequestController {
         return exchangeService.cancel(userId, id);
     }
 
-    @Operation(summary = "Giver (owner) gets a 10-minute code + QR image to show at the meetup")
-    @PostMapping("/{id}/handover-code")
-    public HandoverCodeResponse handoverCode(@CurrentUserId Long userId, @PathVariable Long id) {
-        return exchangeService.issueHandoverCode(userId, id);
+    @Operation(summary = "Giver (owner) says the item was handed over; the receiver then confirms or objects")
+    @PostMapping("/{id}/delivered")
+    public ExchangeRequestResponse delivered(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.markDelivered(userId, id);
     }
 
-    @Operation(summary = "Receiver confirms the hand-over with the giver's code (or scanned QR); completes the deal")
-    @RateLimit(policy = RateLimitPolicy.VERIFY_CODE, key = RateLimit.Key.USER)
-    @PostMapping("/{id}/confirm-handover")
-    public ExchangeRequestResponse confirmHandover(@CurrentUserId Long userId, @PathVariable Long id,
-            @Valid @RequestBody ConfirmHandoverRequest request) {
-        return exchangeService.confirmHandover(userId, id, request.code());
+    @Operation(summary = "Receiver confirms they got the item; completes the deal (and releases a held payment)")
+    @PostMapping("/{id}/received")
+    public ExchangeRequestResponse received(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.confirmReceived(userId, id);
     }
 
-    @Operation(summary = "Owner confirms the hand-over without a meetup code")
-    @PostMapping("/{id}/complete")
-    public ExchangeRequestResponse complete(@CurrentUserId Long userId, @PathVariable Long id) {
-        return exchangeService.complete(userId, id);
+    @Operation(summary = "Receiver says they did not get the item; stops the automatic completion")
+    @PostMapping("/{id}/not-received")
+    public ExchangeRequestResponse notReceived(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.reportNotReceived(userId, id);
     }
 }

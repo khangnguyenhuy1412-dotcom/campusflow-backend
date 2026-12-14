@@ -19,6 +19,8 @@ public record ItemSummaryResponse(
         ItemCondition condition,
         ItemStatus status,
         String location,
+        /** The seller can ship it (the buyer pays the courier). */
+        boolean shippingAvailable,
         String thumbnailUrl,
         CategoryResponse category,
         UserSummaryResponse owner,
@@ -33,6 +35,7 @@ public record ItemSummaryResponse(
                 item.getCondition(),
                 item.getStatus(),
                 item.getLocation(),
+                item.isShippingAvailable(),
                 item.primaryImage().map(ItemImage::getThumbnailUrl).orElse(null),
                 CategoryResponse.from(item.getCategory()),
                 UserSummaryResponse.from(item.getOwner()),

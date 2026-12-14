@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reputation badges, computed from the user's deals every time (no stored state to get out of sync).
- * Only deals confirmed with the meetup QR code count, and badges need several different partners,
+ * Only deals whose receiver confirmed receipt count (not auto-completed ones), and badges need several different partners,
  * so two friends cannot earn them with fake deals between themselves.
  */
 @Service
@@ -61,7 +61,7 @@ public class BadgeService {
         boolean goodRating = rating != null && user.getReviewCount() >= TRUSTED_REVIEWS && rating.compareTo(TRUSTED_RATING) >= 0;
 
         return List.of(
-                badge("FIRST_DEAL", "Giao dịch đầu tiên", "Hoàn tất 1 giao dịch có xác nhận bằng mã QR",
+                badge("FIRST_DEAL", "Giao dịch đầu tiên", "Hoàn tất 1 giao dịch được người nhận xác nhận",
                         deals.size(), FIRST_DEAL, true),
                 badge("GENEROUS_GIVER", "Người cho hào phóng",
                         "Tặng miễn phí ít nhất " + GENEROUS_GIFTS + " món cho " + GENEROUS_PARTNERS + " người khác nhau trở lên",

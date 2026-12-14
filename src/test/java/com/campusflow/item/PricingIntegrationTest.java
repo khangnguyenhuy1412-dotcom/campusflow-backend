@@ -31,7 +31,7 @@ class PricingIntegrationTest extends IntegrationTest {
         Map<String, Object> body = offer == null ? Map.of("itemId", itemId) : Map.of("itemId", itemId, "offerPrice", offer);
         long requestId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"), body)))).path("id").asLong();
         mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
-        mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/complete", requestId))).andExpect(status().isOk());
+        mockMvc.perform(as(buyer, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isOk());
     }
 
     @Test

@@ -94,7 +94,7 @@ public class ChatController {
         return chatService.sendAttachment(userId, id, file, caption);
     }
 
-    @Operation(summary = "Trust signals about the other person (new account, QR-confirmed deals, reviews)")
+    @Operation(summary = "Trust signals about the other person (new account, deals confirmed by the receiver, reviews)")
     @GetMapping("/{id}/safety")
     public CounterpartSafetyResponse safety(@CurrentUserId Long userId, @PathVariable Long id) {
         return chatService.counterpartSafety(userId, id);

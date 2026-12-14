@@ -11,9 +11,13 @@ import static org.mockito.Mockito.when;
 import com.campusflow.block.service.BlockService;
 import com.campusflow.category.entity.Category;
 import com.campusflow.common.exception.ApiException;
+import com.campusflow.exchange.config.ExchangeProperties;
 import com.campusflow.exchange.dto.CreateExchangeRequest;
 import com.campusflow.exchange.dto.ExchangeRequestResponse;
-import com.campusflow.exchange.dto.HandoverCodeResponse;
+import com.campusflow.audit.service.AuditService;
+import com.campusflow.exchange.dto.StaffDealDecisionRequest;
+import com.campusflow.trust.service.TrustService;
+import com.campusflow.exchange.entity.DeliveryMethod;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.event.ExchangeEvent;
@@ -27,6 +31,8 @@ import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -58,8 +65,13 @@ class ExchangeServiceTest {
     private EntityManager entityManager;
     @Mock
     private BlockService blockService;
+    @Spy
+    private ExchangeProperties properties = new ExchangeProperties(Duration.ofDays(3), Duration.ofDays(7), Duration.ofDays(3),
+            Duration.ofHours(24), Duration.ofDays(7), Duration.ofDays(3), Duration.ofMinutes(15));
     @Mock
-    private QrCodeGenerator qrCodeGenerator;
+    private AuditService auditService;
+    @Mock
+    private TrustService trustService;
     @InjectMocks
     private ExchangeService service;
 
@@ -74,6 +86,7 @@ class ExchangeServiceTest {
         category = Category.builder().id(1L).name("Books").slug("books").build();
         lenient().when(userRepository.findById(REQUESTER)).thenReturn(Optional.of(requester));
         lenient().when(exchangeRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(trustService.maxOpenRequests(any())).thenReturn(5);
     }
 
     private Item item(Long id, User itemOwner, ItemType type, ItemStatus status) {
@@ -284,68 +297,123 @@ class ExchangeServiceTest {
     }
 
     @Test
-    void completeMarksItemsTradedAndClosesOtherRequests() {
+    void receiverConfirmingMarksItemsTradedAndClosesOtherRequests() {
         Item wanted = item(10L, owner, ItemType.EXCHANGE, ItemStatus.IN_TRANSACTION);
         Item offered = item(20L, requester, ItemType.EXCHANGE, ItemStatus.IN_TRANSACTION);
         ExchangeRequest request = request(100L, wanted, offered, ExchangeStatus.ACCEPTED);
 
-        service.complete(OWNER, 100L);
+        service.confirmReceived(REQUESTER, 100L);
 
         assertThat(request.getStatus()).isEqualTo(ExchangeStatus.COMPLETED);
+        assertThat(request.isReceiverConfirmed()).isTrue();
+        assertThat(request.getCompletedAt()).isNotNull();
         assertThat(wanted.getStatus()).isEqualTo(ItemStatus.COMPLETED);
         assertThat(offered.getStatus()).isEqualTo(ItemStatus.COMPLETED);
         verify(exchangeRequestRepository).findByOfferedItemIdAndStatus(10L, ExchangeStatus.PENDING);
         verify(exchangeRequestRepository).findByOfferedItemIdAndStatus(20L, ExchangeStatus.PENDING);
-        verify(events).publishEvent(new ExchangeEvent(request, ExchangeEventType.COMPLETED, OWNER));
-    }
-
-    @Test
-    void handoverCodeCompletesDealAsVerified() {
-        Item wanted = item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION);
-        ExchangeRequest request = request(100L, wanted, null, ExchangeStatus.ACCEPTED);
-        when(qrCodeGenerator.toPngDataUrl(any())).thenReturn("data:image/png;base64,x");
-
-        HandoverCodeResponse issued = service.issueHandoverCode(OWNER, 100L);
-        assertThat(issued.code()).matches("[A-HJ-NP-Z2-9]{8}");
-        assertThat(request.getHandoverCodeHash()).as("only the hash is stored").isNotEqualTo(issued.code());
-
-        service.confirmHandover(REQUESTER, 100L, issued.code().toLowerCase());
-
-        assertThat(request.getStatus()).isEqualTo(ExchangeStatus.COMPLETED);
-        assertThat(request.isHandoverVerified()).isTrue();
-        assertThat(wanted.getStatus()).isEqualTo(ItemStatus.COMPLETED);
         verify(events).publishEvent(new ExchangeEvent(request, ExchangeEventType.COMPLETED, REQUESTER));
     }
 
     @Test
-    void wrongHandoverCodesAreLimited() {
+    void giverCanOnlyMarkDeliveredNotComplete() {
         ExchangeRequest request = request(100L, item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null,
                 ExchangeStatus.ACCEPTED);
-        when(qrCodeGenerator.toPngDataUrl(any())).thenReturn("data:image/png;base64,x");
-        String code = service.issueHandoverCode(OWNER, 100L).code();
 
-        for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> service.confirmHandover(REQUESTER, 100L, "WRONGCOD")).hasMessageContaining("Wrong code");
-        }
-        // Even the right code is refused after 5 wrong attempts, until the giver shows a new one
-        assertThatThrownBy(() -> service.confirmHandover(REQUESTER, 100L, code)).hasMessageContaining("expired");
+        service.markDelivered(OWNER, 100L);
+
         assertThat(request.getStatus()).isEqualTo(ExchangeStatus.ACCEPTED);
-    }
-
-    @Test
-    void onlyTheReceiverConfirmsTheHandover() {
-        request(100L, item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null, ExchangeStatus.ACCEPTED);
-
-        assertThatThrownBy(() -> service.confirmHandover(OWNER, 100L, "ABCDEFGH"))
+        assertThat(request.getDeliveredAt()).isNotNull();
+        verify(events).publishEvent(new ExchangeEvent(request, ExchangeEventType.DELIVERED, OWNER));
+        assertThatThrownBy(() -> service.confirmReceived(OWNER, 100L))
+                .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> service.markDelivered(REQUESTER, 100L))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
-    void requesterCannotComplete() {
-        request(100L, item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null, ExchangeStatus.ACCEPTED);
+    void notReceivedClearsTheDeliveryMarkAndStopsAutoCompletion() {
+        ExchangeRequest request = request(100L, item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+        assertThatThrownBy(() -> service.reportNotReceived(REQUESTER, 100L))
+                .as("nothing to object to before the giver marks it delivered")
+                .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.CONFLICT));
+        request.setDeliveredAt(Instant.now());
 
-        assertThatThrownBy(() -> service.complete(REQUESTER, 100L))
+        service.reportNotReceived(REQUESTER, 100L);
+
+        assertThat(request.getDeliveredAt()).isNull();
+        assertThat(request.isReceiverObjected()).isTrue();
+        verify(events).publishEvent(new ExchangeEvent(request, ExchangeEventType.NOT_RECEIVED, REQUESTER));
+    }
+
+    @Test
+    void unansweredDeliveriesCompleteAfterTheWindowWithoutCountingAsConfirmed() {
+        Instant now = Instant.now();
+        ExchangeRequest due = request(100L, item(10L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+        due.setDeliveredAt(now.minus(Duration.ofDays(4)));
+        ExchangeRequest objected = request(101L, item(11L, owner, ItemType.GIVEAWAY, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+        objected.setDeliveredAt(now.minus(Duration.ofDays(4)));
+        objected.setReceiverObjected(true);
+        when(exchangeRequestRepository.findUnansweredDeliveries(now.minus(Duration.ofDays(3))))
+                .thenReturn(List.of(due, objected));
+
+        assertThat(service.completeUnanswered(now)).isEqualTo(1);
+
+        assertThat(due.getStatus()).isEqualTo(ExchangeStatus.COMPLETED);
+        assertThat(due.isReceiverConfirmed()).isFalse();
+        assertThat(objected.getStatus()).as("re-checked under the lock").isEqualTo(ExchangeStatus.ACCEPTED);
+        verify(events).publishEvent(new ExchangeEvent(due, ExchangeEventType.COMPLETED, null));
+    }
+
+    @Test
+    void shippedParcelsGetTheLongerConfirmationWindow() {
+        Instant now = Instant.now();
+        ExchangeRequest parcel = request(102L, item(12L, owner, ItemType.SALE, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+        parcel.setDeliveryMethod(DeliveryMethod.SHIPPING);
+        parcel.setShippedAt(now.minus(Duration.ofDays(4)));
+        parcel.setDeliveredAt(now.minus(Duration.ofDays(4)));
+        when(exchangeRequestRepository.findUnansweredDeliveries(now.minus(Duration.ofDays(3)))).thenReturn(List.of(parcel));
+
+        assertThat(service.completeUnanswered(now)).as("4 days is inside the 7-day shipping window").isZero();
+        assertThat(parcel.getStatus()).isEqualTo(ExchangeStatus.ACCEPTED);
+
+        parcel.setDeliveredAt(now.minus(Duration.ofDays(8)));
+        assertThat(service.completeUnanswered(now)).isEqualTo(1);
+        assertThat(parcel.getStatus()).isEqualTo(ExchangeStatus.COMPLETED);
+    }
+
+    @Test
+    void paidShippingDealsNotShippedInTimeAreCancelledForARefund() {
+        Instant now = Instant.now();
+        Item item = item(13L, owner, ItemType.SALE, ItemStatus.IN_TRANSACTION);
+        ExchangeRequest late = request(103L, item, null, ExchangeStatus.ACCEPTED);
+        late.setDeliveryMethod(DeliveryMethod.SHIPPING);
+        late.setPaidAt(now.minus(Duration.ofDays(4)));
+        ExchangeRequest shipped = request(104L, item(14L, owner, ItemType.SALE, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+        shipped.setDeliveryMethod(DeliveryMethod.SHIPPING);
+        shipped.setPaidAt(now.minus(Duration.ofDays(4)));
+        shipped.setShippedAt(now.minus(Duration.ofDays(1)));
+        when(exchangeRequestRepository.findUnshipped(now.minus(Duration.ofDays(3)))).thenReturn(List.of(late, shipped));
+
+        assertThat(service.cancelUnshipped(now)).isEqualTo(1);
+
+        assertThat(late.getStatus()).isEqualTo(ExchangeStatus.CANCELLED);
+        assertThat(item.getStatus()).isEqualTo(ItemStatus.AVAILABLE);
+        assertThat(shipped.getStatus()).as("re-checked under the lock").isEqualTo(ExchangeStatus.ACCEPTED);
+        verify(events).publishEvent(new ExchangeEvent(late, ExchangeEventType.SHIP_OVERDUE, null));
+    }
+
+    @Test
+    void staffCannotDecideTheirOwnDeal() {
+        ExchangeRequest deal = request(105L, item(15L, owner, ItemType.SALE, ItemStatus.IN_TRANSACTION), null,
+                ExchangeStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> service.decideByStaff(OWNER, 105L, StaffDealDecisionRequest.Outcome.RELEASE_TO_SELLER, "x"))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        verify(events, never()).publishEvent(any());
+        assertThat(deal.getStatus()).isEqualTo(ExchangeStatus.ACCEPTED);
     }
 }

@@ -1,6 +1,7 @@
 package com.campusflow.support.entity;
 
 import com.campusflow.dispute.entity.Dispute;
+import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.moderation.entity.Report;
 import com.campusflow.user.entity.User;
 import jakarta.persistence.Column;
@@ -64,6 +65,16 @@ public class SupportTicket {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "related_dispute_id")
     private Dispute relatedDispute;
+
+    /** Optional deal this ticket is about: a participant reported a problem (no-show, refund, parcel...). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "related_exchange_id")
+    private ExchangeRequest relatedExchange;
+
+    /** Why the deal was reported; null for other tickets. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 40)
+    private DealProblemReason category;
 
     @Column(name = "last_message_at")
     private Instant lastMessageAt;

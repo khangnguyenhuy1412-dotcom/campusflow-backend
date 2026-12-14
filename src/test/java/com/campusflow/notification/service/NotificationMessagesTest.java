@@ -37,16 +37,19 @@ class NotificationMessagesTest {
     }
 
     @Test
-    void acceptRejectAndCompleteGoToRequester() {
+    void acceptAndRejectGoToRequester() {
         assertThat(draft(ExchangeEventType.ACCEPTED, 1L).recipient()).isSameAs(requester);
         assertThat(draft(ExchangeEventType.REJECTED, 1L).recipient()).isSameAs(requester);
-        assertThat(draft(ExchangeEventType.COMPLETED, 1L).message()).contains("đánh giá");
+        assertThat(draft(ExchangeEventType.COMPLETED, 2L).message()).contains("đánh giá");
     }
 
     @Test
-    void completionByEitherSideNotifiesTheOther() {
-        assertThat(draft(ExchangeEventType.COMPLETED, 1L).recipient()).as("owner completed").isSameAs(requester);
-        assertThat(draft(ExchangeEventType.COMPLETED, 2L).recipient()).as("receiver confirmed handover").isSameAs(owner);
+    void handOverStepsNotifyTheOtherSide() {
+        assertThat(draft(ExchangeEventType.DELIVERED, 1L).recipient()).as("giver marked delivered").isSameAs(requester);
+        assertThat(draft(ExchangeEventType.DELIVERED, 1L).message()).contains("3 ngày");
+        assertThat(draft(ExchangeEventType.NOT_RECEIVED, 2L).recipient()).as("receiver objected").isSameAs(owner);
+        assertThat(draft(ExchangeEventType.COMPLETED, 2L).recipient()).as("receiver confirmed").isSameAs(owner);
+        assertThat(draft(ExchangeEventType.COMPLETED, null).recipient()).as("completed automatically").isSameAs(requester);
     }
 
     @Test

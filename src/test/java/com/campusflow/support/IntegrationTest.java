@@ -36,6 +36,16 @@ import tools.jackson.databind.json.JsonMapper;
                 "app.rate-limit.enabled=false",
                 "app.storage.local-root=target/it-uploads",
                 "app.housekeeping.cron=-",
+                // Never the real payOS channel from .env: the simulator, and fake keys for signature tests
+                "app.payment.provider=mock",
+                "app.payment.mock-enabled=true",
+                "app.payment.payos.client-id=test-client",
+                "app.payment.payos.api-key=test-api-key",
+                "app.payment.payos.checksum-key=test-checksum-key",
+                "app.payment.payos.base-url=http://127.0.0.1:9",
+                // Never the real Claude key from .env: AI stays off, so no test spends money or depends on the network
+                "app.ai.api-key=",
+                "app.payment.payos.return-url=http://localhost:5173/payments",
                 "spring.jpa.show-sql=false"
         })
 @AutoConfigureMockMvc
