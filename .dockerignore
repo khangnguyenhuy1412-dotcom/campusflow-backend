@@ -1,0 +1,16 @@
+# Keep secrets, local data and tooling out of the Docker build context
+.env
+.env.*
+uploads/
+.git/
+.github/
+.idea/
+.vscode/
+infra/
+deploy/
+scripts/
+load-tests/
+*.log
+# target/ stays: Dockerfile.runtime copies the jar built by CI
+target/*
+!target/campusflow-backend-*.jar

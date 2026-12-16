@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by Git) and adjust.
+admin_public_key_path  = "~/.ssh/campusflow_admin.pub"
+deploy_public_key_path = "~/.ssh/campusflow_deploy.pub"
+budget_email           = "you@example.com"
+
+# instance_type = "t4g.medium"   # 4 GB RAM if 2 GB is too tight
+# Once Cloudflare DNS is active and proxied (orange cloud):
+# restrict_web_to_cloudflare = true

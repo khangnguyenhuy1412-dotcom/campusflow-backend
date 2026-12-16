@@ -1,0 +1,1 @@
+# TLS_MODE=off: plain HTTP on :80, only for a first test by IP before the domain and Cloudflare are set up.

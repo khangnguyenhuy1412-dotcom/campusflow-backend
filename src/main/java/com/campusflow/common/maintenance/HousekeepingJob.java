@@ -9,6 +9,7 @@ import com.campusflow.wanted.repository.WantedPostRepository;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -47,6 +48,7 @@ public class HousekeepingJob {
     }
 
     @Scheduled(cron = "${app.housekeeping.cron}", zone = "Asia/Ho_Chi_Minh")
+    @SchedulerLock(name = "nightly-housekeeping", lockAtMostFor = "PT30M", lockAtLeastFor = "PT5M")
     @Transactional
     public void run() {
         Instant now = Instant.now();

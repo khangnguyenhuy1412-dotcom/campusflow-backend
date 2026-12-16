@@ -3,10 +3,16 @@ server:
   # Set to "native" only when running behind a reverse proxy (Nginx, Render, Railway...), so the real
   # client IP is read from X-Forwarded-For. Without a proxy, clients could fake that header.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
+  # On stop (a deploy switching blue/green), refuse new connections but let requests in flight finish
+  shutdown: graceful
 
 spring:
   application:
     name: campusflow-backend
+
+  lifecycle:
+    # Longest wait for requests in flight during a graceful shutdown; Docker's stop timeout is longer (40s)
+    timeout-per-shutdown-phase: 30s
 
   # Load local variables from .env (if present) so ./mvnw spring-boot:run works without exporting them
   config:
