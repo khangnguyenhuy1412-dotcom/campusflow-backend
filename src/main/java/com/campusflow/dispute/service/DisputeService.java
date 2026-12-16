@@ -21,7 +21,6 @@ import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.moderation.entity.Report;
-import com.campusflow.moderation.event.StaffAlertEvent;
 import com.campusflow.moderation.repository.ReportRepository;
 import com.campusflow.notification.service.NotificationMessages;
 import com.campusflow.notification.service.NotificationService;
@@ -29,7 +28,6 @@ import com.campusflow.storage.AttachmentProcessor;
 import com.campusflow.storage.StoredAttachment;
 import com.campusflow.support.repository.SupportTicketRepository;
 import com.campusflow.user.repository.UserRepository;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -44,10 +42,10 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * Evidence and complaints around a deal.
  * <ul>
- *   <li>Both sides can attach photos/videos while the deal is accepted (packing, hand-over) and during
- *       the complaint window after completion (unboxing), and while a complaint is open.</li>
- *   <li>The buyer can complain within {@value #COMPLAINT_DAYS} days after completion; the seller
- *       answers once; a moderator decides.</li>
+ *   <li>Both sides can attach photos/videos while the deal is accepted (packing, hand-over, unboxing,
+ *       a return being packed or opened), and while an older complaint is open.</li>
+ *   <li>New complaints after completion are retired: the receiver accepts or returns the item instead.
+ *       Complaints opened before are still answered by the seller once and decided by a moderator.</li>
  *   <li>Reporters can attach evidence to their own open reports.</li>
  * </ul>
  */
@@ -55,8 +53,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class DisputeService {
 
-    static final int COMPLAINT_DAYS = 3;
-    static final Duration COMPLAINT_WINDOW = Duration.ofDays(COMPLAINT_DAYS);
     static final int MAX_DEAL_EVIDENCE_PER_USER = 5;
     static final int MAX_REPORT_EVIDENCE = 3;
     static final int MAX_DEAL_CHAT_MESSAGES = 500;
@@ -81,11 +77,9 @@ public class DisputeService {
     public EvidenceResponse addDealEvidence(Long userId, Long exchangeRequestId, MultipartFile file, String caption) {
         ExchangeRequest exchange = loadAsParticipant(userId, exchangeRequestId);
         Optional<Dispute> dispute = disputeRepository.findByExchangeRequestId(exchangeRequestId);
-        boolean open = exchange.getStatus() == ExchangeStatus.ACCEPTED
-                || (exchange.getStatus() == ExchangeStatus.COMPLETED && withinComplaintWindow(exchange))
-                || dispute.map(Dispute::isOpen).orElse(false);
+        boolean open = exchange.getStatus() == ExchangeStatus.ACCEPTED || dispute.map(Dispute::isOpen).orElse(false);
         if (!open) {
-            throw ApiException.conflict("Evidence can be added while the deal is active or during the complaint window");
+            throw ApiException.conflict("Evidence can be added while the deal is active (including a return)");
         }
         if (evidenceRepository.countByExchangeRequestIdAndUploadedById(exchangeRequestId, userId) >= MAX_DEAL_EVIDENCE_PER_USER) {
             throw ApiException.conflict("You can attach at most " + MAX_DEAL_EVIDENCE_PER_USER + " files to a deal");
@@ -124,26 +118,16 @@ public class DisputeService {
 
     // ------------------------------------------------------------------ complaints
 
-    @Transactional
+    /**
+     * Complaints after a completed deal are no longer opened: the receiver checks the item and either
+     * accepts it (the money goes to the seller) or returns it. Complaints opened earlier are still
+     * shown and decided below.
+     */
+    @Transactional(readOnly = true)
     public DisputeResponse open(Long userId, Long exchangeRequestId, OpenDisputeRequest request) {
-        ExchangeRequest exchange = loadAsParticipant(userId, exchangeRequestId);
-        if (!exchange.isRequester(userId)) {
-            throw ApiException.forbidden("Only the buyer or receiver can open a complaint");
-        }
-        if (exchange.getStatus() != ExchangeStatus.COMPLETED) {
-            throw ApiException.conflict("You can complain about a deal once it is completed");
-        }
-        if (!withinComplaintWindow(exchange)) {
-            throw ApiException.conflict("Complaints must be opened within " + COMPLAINT_DAYS + " days after the hand-over");
-        }
-        if (disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()) {
-            throw ApiException.conflict("A complaint about this deal already exists");
-        }
-        Dispute dispute = disputeRepository.save(Dispute.builder()
-                .exchangeRequest(exchange).reason(request.reason()).description(request.description().strip()).build());
-        notificationService.create(NotificationMessages.forDisputeOpened(dispute));
-        events.publishEvent(new StaffAlertEvent("DISPUTE", dispute.getId(), exchange.getItem().getTitle()));
-        return toResponse(dispute);
+        loadAsParticipant(userId, exchangeRequestId);
+        throw ApiException.conflict("Complaints after accepting an item are no longer possible; "
+                + "choose \"Return\" instead of accepting when the item is not right");
     }
 
     @Transactional(readOnly = true)
@@ -223,7 +207,8 @@ public class DisputeService {
     private ExchangeRequest loadRaisedCase(Long exchangeRequestId) {
         ExchangeRequest deal = exchangeRepository.findWithDetailsById(exchangeRequestId)
                 .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
-        boolean raised = disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()
+        boolean raised = deal.getReturnDisputedAt() != null
+                || disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()
                 || !ticketRepository.findByRelatedExchangeIdOrderByIdAsc(exchangeRequestId).isEmpty();
         if (!raised) {
             throw ApiException.forbidden("Nobody complained about or reported a problem with this deal");
@@ -269,10 +254,6 @@ public class DisputeService {
     }
 
     // ------------------------------------------------------------------ helpers
-
-    static boolean withinComplaintWindow(ExchangeRequest exchange) {
-        return exchange.getCompletedAt() != null && Instant.now().isBefore(exchange.getCompletedAt().plus(COMPLAINT_WINDOW));
-    }
 
     private EvidenceFile save(MultipartFile file, String caption, Long userId, ExchangeRequest exchange, Report report) {
         if (caption != null && caption.strip().length() > 300) {

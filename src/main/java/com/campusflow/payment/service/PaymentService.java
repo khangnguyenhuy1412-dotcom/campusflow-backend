@@ -6,6 +6,7 @@ import com.campusflow.common.exception.ApiException;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.event.ExchangeEvent;
+import com.campusflow.exchange.event.ExchangeEventType;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.exchange.service.ExchangeService;
 import com.campusflow.payment.event.PaymentEvent;
@@ -280,7 +281,9 @@ public class PaymentService {
                 } else if (simulated) {
                     payment.close(PaymentStatus.REFUNDED, now);
                 } else {
-                    holdForRefund(payment, "Giao dịch bị hủy sau khi người mua đã thanh toán");
+                    holdForRefund(payment, event.type() == ExchangeEventType.RETURNED
+                            ? "Người mua trả hàng, người bán đã nhận lại (hoặc không phản hồi trong hạn)"
+                            : "Giao dịch bị hủy sau khi người mua đã thanh toán");
                 }
                 log.info("Payment {} {}", payment.getTxnRef(), payment.getStatus());
             } else {

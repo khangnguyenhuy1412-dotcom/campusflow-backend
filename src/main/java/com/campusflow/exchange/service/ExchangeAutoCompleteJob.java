@@ -36,5 +36,9 @@ public class ExchangeAutoCompleteJob {
         if (stale > 0) {
             log.info("Reminded or cancelled {} stale meetup deal(s)", stale);
         }
+        int returned = exchangeService.refundUnconfirmedReturns(Instant.now());
+        if (returned > 0) {
+            log.info("Refunded {} return(s) the seller did not confirm in time", returned);
+        }
     }
 }

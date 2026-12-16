@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 
 /**
  * @param itemId          the item the requester wants
- * @param offeredItemId   one of the requester's own items, required for EXCHANGE listings only
+ * @param offeredItemId   one of the requester's own items, EXCHANGE listings only and optional (the requester may describe the offer in the message instead)
  * @param offerPrice      optional price proposal (VND) below the listing price, SALE listings only
  * @param deliveryMethod  MEETUP (default) or SHIPPING (priced SALE listings only, paid online)
  * @param shippingAddress recipient name, phone and address; required for SHIPPING

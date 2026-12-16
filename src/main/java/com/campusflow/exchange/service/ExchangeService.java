@@ -13,12 +13,15 @@ import com.campusflow.exchange.entity.DeliveryMethod;
 import com.campusflow.exchange.dto.ExchangeRequestResponse;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
+import com.campusflow.exchange.entity.ReturnReason;
+import com.campusflow.dispute.repository.EvidenceFileRepository;
 import com.campusflow.exchange.event.ExchangeEvent;
 import com.campusflow.exchange.event.ExchangeEventType;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.item.entity.Item;
 import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.entity.ItemType;
+import com.campusflow.moderation.event.StaffAlertEvent;
 import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.trust.service.TrustService;
 import com.campusflow.user.entity.User;
@@ -71,6 +74,7 @@ public class ExchangeService {
     private final ExchangeProperties properties;
     private final AuditService auditService;
     private final TrustService trustService;
+    private final EvidenceFileRepository evidenceRepository;
 
     @Transactional
     public ExchangeRequestResponse create(Long userId, CreateExchangeRequest request) {
@@ -88,17 +92,21 @@ public class ExchangeService {
         if (exchangeRequestRepository.existsByItemIdAndRequesterIdAndStatusIn(item.getId(), userId, ACTIVE)) {
             throw ApiException.conflict("You already have an open request for this item");
         }
-        int maxOpen = trustService.maxOpenRequests(userId);
-        if (exchangeRequestRepository.countByRequesterIdAndStatus(userId, ExchangeStatus.PENDING) >= maxOpen) {
-            throw ApiException.conflict("You can have at most " + maxOpen
-                    + " requests waiting for an answer; wait for replies or withdraw one");
-        }
 
         Item offeredItem = resolveOfferedItem(userId, item, request.offeredItemId());
+        if (item.getItemType() == ItemType.EXCHANGE && offeredItem == null
+                && (request.message() == null || request.message().strip().length() < 5)) {
+            throw ApiException.badRequest("Say what you offer in exchange, or pick one of your listings");
+        }
         DeliveryMethod deliveryMethod = request.deliveryMethod() == null ? DeliveryMethod.MEETUP : request.deliveryMethod();
         String shippingAddress = trimToNull(request.shippingAddress());
         if (deliveryMethod == DeliveryMethod.SHIPPING) {
-            requireNegotiable(item, "Only priced listings can be shipped, because the price is paid online");
+            if (item.getItemType() == ItemType.EXCHANGE) {
+                throw ApiException.badRequest("Swaps happen in person; choose a meetup");
+            }
+            if (item.getItemType() == ItemType.SALE) {
+                requireNegotiable(item, "Only priced listings can be shipped, because the price is paid online");
+            }
             if (!item.isShippingAvailable()) {
                 throw ApiException.badRequest("The seller does not ship this item; ask for a meetup instead");
             }
@@ -270,6 +278,9 @@ public class ExchangeService {
         if (request.isRequester(userId) && request.getShippedAt() != null) {
             throw ApiException.conflict("The item has been shipped; report a problem to the team instead of cancelling");
         }
+        if (request.getReturnRequestedAt() != null) {
+            throw ApiException.conflict("The item is being returned; finish the return instead of cancelling");
+        }
         cancelDeal(request, ExchangeEventType.CANCELLED, userId);
         return ExchangeRequestResponse.from(request, userId);
     }
@@ -315,7 +326,7 @@ public class ExchangeService {
         if (!request.isShipping()) {
             throw ApiException.badRequest("This deal is a meetup; mark it as delivered after handing the item over");
         }
-        if (request.getPaidAt() == null) {
+        if (request.isPaidDeal() && request.getPaidAt() == null) {
             throw ApiException.conflict("Wait for the buyer's payment before shipping the item");
         }
         if (request.getShippedAt() != null) {
@@ -375,6 +386,124 @@ public class ExchangeService {
         return ExchangeRequestResponse.from(request, userId);
     }
 
+    // ------------------------------------------------------------------ returns
+    // After the hand-over the receiver has two choices: accept the item (the deal completes and held
+    // money goes to the giver) or send it back. A return needs no proof that the item was faulty; the
+    // receiver pays the postage, and the only question left is whether the item came back as it left.
+
+    /** The receiver sends the item back instead of accepting it; the deal no longer completes by itself. */
+    @Transactional
+    public ExchangeRequestResponse requestReturn(Long userId, Long requestId, ReturnReason reason, String note) {
+        ExchangeRequest request = lockAsRequester(userId, requestId);
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (!request.isPaidDeal()) {
+            throw ApiException.badRequest("Only purchases can be returned; for a gift or a swap, report a problem instead");
+        }
+        if (request.getDeliveredAt() == null) {
+            throw ApiException.conflict("You can return an item once it has been handed over or shipped to you");
+        }
+        if (request.getReturnRequestedAt() != null) {
+            throw ApiException.conflict("You already chose to return this item");
+        }
+        request.setReturnRequestedAt(Instant.now());
+        request.setReturnReason(reason);
+        request.setReturnNote(trimToNull(note));
+        request.setReceiverObjected(true);
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.RETURN_REQUESTED, userId));
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    /**
+     * The receiver sent the item back. A parcel needs the carrier, the waybill number and at least one
+     * photo or video of the item as it was packed, so a dispute about its state can be judged.
+     */
+    @Transactional
+    public ExchangeRequestResponse markReturnSent(Long userId, Long requestId, String carrier, String trackingCode) {
+        ExchangeRequest request = lockAsRequester(userId, requestId);
+        requireReturnInProgress(request);
+        if (request.getReturnSentAt() != null) {
+            throw ApiException.conflict("You already marked the item as sent back");
+        }
+        if (request.isShipping()) {
+            if (trimToNull(carrier) == null || trimToNull(trackingCode) == null) {
+                throw ApiException.badRequest("Enter the carrier and the waybill number of the return parcel");
+            }
+            if (evidenceSince(request, userId, request.getReturnRequestedAt()) == 0) {
+                throw ApiException.badRequest("Add a photo or video of the item as you packed it before sending it back");
+            }
+            request.setReturnCarrier(carrier.strip());
+            request.setReturnTrackingCode(trackingCode.strip().toUpperCase(Locale.ROOT));
+        }
+        request.setReturnSentAt(Instant.now());
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.RETURN_SENT, userId));
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    /** The giver got the item back as it left: the deal is cancelled and held money refunded to the receiver. */
+    @Transactional
+    public ExchangeRequestResponse confirmReturnReceived(Long userId, Long requestId) {
+        ExchangeRequest request = lockAsOwner(userId, requestId);
+        requireReturnInProgress(request);
+        cancelDeal(request, ExchangeEventType.RETURNED, userId);
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    /**
+     * The giver says the item came back wrong or damaged (called when they report the problem to the
+     * team). It needs their photo or video of opening the return; the automatic refund stops and staff
+     * compare both sides' evidence.
+     */
+    @Transactional
+    public ExchangeRequestResponse disputeReturn(Long userId, Long requestId, String note) {
+        ExchangeRequest request = lockAsOwner(userId, requestId);
+        requireReturnInProgress(request);
+        if (request.getReturnDisputedAt() != null) {
+            throw ApiException.conflict("You already said the returned item came back wrong; staff are looking at it");
+        }
+        if (evidenceSince(request, userId, request.getReturnRequestedAt()) == 0) {
+            throw ApiException.badRequest("Add a photo or video of the returned item as you opened it first");
+        }
+        request.setReturnDisputedAt(Instant.now());
+        request.setReturnDisputeNote(note.strip());
+        events.publishEvent(new ExchangeEvent(request, ExchangeEventType.RETURN_DISPUTED, userId));
+        events.publishEvent(new StaffAlertEvent("RETURN", request.getId(),
+                "Return disputed by the seller: " + request.getItem().getTitle()));
+        return ExchangeRequestResponse.from(request, userId);
+    }
+
+    /**
+     * Refunds returns the giver neither confirmed nor disputed within the return window after the
+     * receiver sent them back. Run with {@link #completeUnanswered}.
+     */
+    @Transactional
+    public int refundUnconfirmedReturns(Instant now) {
+        Instant deadline = now.minus(properties.returnConfirmWindow());
+        int refunded = 0;
+        for (ExchangeRequest candidate : exchangeRequestRepository.findUnconfirmedReturns(deadline)) {
+            ExchangeRequest request = lock(candidate);
+            boolean stillDue = request.getStatus() == ExchangeStatus.ACCEPTED && request.getReturnDisputedAt() == null
+                    && request.getReturnSentAt() != null && !request.getReturnSentAt().isAfter(deadline);
+            if (stillDue) {
+                cancelDeal(request, ExchangeEventType.RETURNED, null);
+                refunded++;
+            }
+        }
+        return refunded;
+    }
+
+    private void requireReturnInProgress(ExchangeRequest request) {
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.getReturnRequestedAt() == null) {
+            throw ApiException.conflict("The receiver has not chosen to return this item");
+        }
+    }
+
+    /** Stored times are whole seconds (rounded), so a file added in the same second still counts. */
+    private long evidenceSince(ExchangeRequest request, Long userId, Instant since) {
+        return evidenceRepository.countByExchangeRequestIdAndUploadedByIdAndCreatedAtGreaterThanEqual(
+                request.getId(), userId, since.minusSeconds(1));
+    }
+
     /**
      * Completes deals whose receiver did not answer within the confirmation window (app.exchanges.confirm-window) after the giver
      * marked them as delivered, and never objected. Run periodically by {@code ExchangeAutoCompleteJob}.
@@ -407,8 +536,10 @@ public class ExchangeService {
         int cancelled = 0;
         for (ExchangeRequest candidate : exchangeRequestRepository.findUnshipped(deadline)) {
             ExchangeRequest request = lock(candidate);
+            // A sale counts from the payment, a gift (nothing to pay) from the acceptance
+            Instant from = request.isPaidDeal() ? request.getPaidAt() : request.getAcceptedAt();
             boolean stillDue = request.getStatus() == ExchangeStatus.ACCEPTED && request.getShippedAt() == null
-                    && request.getPaidAt() != null && !request.getPaidAt().isAfter(deadline);
+                    && from != null && !from.isAfter(deadline);
             if (stillDue) {
                 cancelDeal(request, ExchangeEventType.SHIP_OVERDUE, null);
                 cancelled++;
@@ -573,7 +704,8 @@ public class ExchangeService {
             return null;
         }
         if (offeredItemId == null) {
-            throw ApiException.badRequest("Choose one of your items to offer in exchange");
+            // Not every swap is listed: the requester may describe what they offer and talk it over in chat
+            return null;
         }
         Item offered = itemRepository.findWithDetailsById(offeredItemId)
                 .orElseThrow(() -> ApiException.notFound("Offered item not found"));

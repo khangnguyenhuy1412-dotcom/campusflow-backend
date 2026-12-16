@@ -15,11 +15,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                                a "prepaid only" listing); afterwards the deal is cancelled
  * @param staleAfter              an accepted meetup deal nobody moved forward this long is reminded
  * @param staleGrace              and cancelled this long after the reminder
+ * @param returnConfirmWindow     how long the giver has to confirm a returned item (or dispute it) after
+ *                                the receiver sent it back; afterwards the receiver is refunded
  * @param autoCompleteCheckEvery how often overdue deals are looked for
  */
 @ConfigurationProperties(prefix = "app.exchanges")
 public record ExchangeProperties(Duration confirmWindow, Duration shippingConfirmWindow, Duration shipWindow,
-        Duration payWindow, Duration staleAfter, Duration staleGrace, Duration autoCompleteCheckEvery) {
+        Duration payWindow, Duration staleAfter, Duration staleGrace, Duration returnConfirmWindow,
+        Duration autoCompleteCheckEvery) {
 
     public Duration confirmWindowFor(boolean shipping) {
         return shipping ? shippingConfirmWindow : confirmWindow;

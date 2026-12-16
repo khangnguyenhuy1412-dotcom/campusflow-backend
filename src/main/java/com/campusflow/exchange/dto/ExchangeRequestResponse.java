@@ -7,6 +7,7 @@ import com.campusflow.item.dto.ItemSummaryResponse;
 import com.campusflow.user.dto.UserSummaryResponse;
 import java.time.Instant;
 import com.campusflow.exchange.entity.OfferParty;
+import com.campusflow.exchange.entity.ReturnReason;
 import java.math.BigDecimal;
 
 /**
@@ -44,7 +45,9 @@ public record ExchangeRequestResponse(
         Instant shippedAt,
         String shippingCarrier,
         String trackingCode,
-        /** When the deal was completed; complaints are possible for 3 days after it. */
+        /** The receiver chose to send the item back; null when they did not. */
+        ReturnInfo itemReturn,
+        /** When the receiver accepted the item (or the deal completed by itself). */
         Instant completedAt,
         Instant createdAt,
         Instant updatedAt) {
@@ -77,8 +80,27 @@ public record ExchangeRequestResponse(
                 request.getShippedAt(),
                 request.getShippingCarrier(),
                 request.getTrackingCode(),
+                ReturnInfo.from(request),
                 request.getCompletedAt(),
                 request.getCreatedAt(),
                 request.getUpdatedAt());
+    }
+
+    /**
+     * A return in progress: the receiver sends the item back at their own cost, the giver confirms it
+     * came back and the receiver is refunded (or the giver disputes it and staff decide).
+     */
+    public record ReturnInfo(Instant requestedAt, ReturnReason reason, String reasonLabel, String note,
+            Instant sentAt, String carrier, String trackingCode, Instant disputedAt, String disputeNote) {
+
+        public static ReturnInfo from(ExchangeRequest request) {
+            if (request.getReturnRequestedAt() == null) {
+                return null;
+            }
+            return new ReturnInfo(request.getReturnRequestedAt(), request.getReturnReason(),
+                    request.getReturnReason() == null ? null : request.getReturnReason().label(), request.getReturnNote(),
+                    request.getReturnSentAt(), request.getReturnCarrier(), request.getReturnTrackingCode(),
+                    request.getReturnDisputedAt(), request.getReturnDisputeNote());
+        }
     }
 }

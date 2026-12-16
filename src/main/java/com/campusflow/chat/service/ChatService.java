@@ -20,6 +20,7 @@ import com.campusflow.storage.AttachmentProcessor;
 import com.campusflow.storage.StoredAttachment;
 import com.campusflow.user.repository.UserRepository;
 import com.campusflow.chat.dto.CounterpartSafetyResponse;
+import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.user.entity.User;
 import java.time.Instant;
@@ -80,6 +81,27 @@ public class ChatService {
                 .orElseGet(() -> conversationRepository.save(Conversation.builder()
                         .item(item)
                         .buyer(userRepository.getReferenceById(userId))
+                        .seller(item.getOwner())
+                        .build()));
+        return toResponse(conversation, userId);
+    }
+
+    /**
+     * Opens the conversation about a request for either side, so the seller can write to someone who
+     * sent a request without having messaged first. Creates it if the buyer never wrote.
+     */
+    @Transactional
+    public ConversationResponse startForRequest(Long userId, Long requestId) {
+        ExchangeRequest request = exchangeRepository.findWithDetailsById(requestId)
+                .filter(found -> found.isParticipant(userId))
+                .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
+        Long buyerId = request.getRequester().getId();
+        blockService.requireNoBlock(buyerId, request.getOwner().getId());
+        Item item = request.getItem();
+        Conversation conversation = conversationRepository.findByItemIdAndBuyerId(item.getId(), buyerId)
+                .orElseGet(() -> conversationRepository.save(Conversation.builder()
+                        .item(item)
+                        .buyer(request.getRequester())
                         .seller(item.getOwner())
                         .build()));
         return toResponse(conversation, userId);

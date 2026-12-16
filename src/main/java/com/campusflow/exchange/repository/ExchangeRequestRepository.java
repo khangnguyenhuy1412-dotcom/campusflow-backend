@@ -90,12 +90,46 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
             """)
     List<ExchangeRequest> findUnansweredDeliveries(@Param("deadline") Instant deadline);
 
+    /**
+     * Returns for the staff queue: still open ones ({@code status = ACCEPTED}), disputed first when
+     * {@code disputed} is true, otherwise only those still waiting for the giver; oldest first.
+     */
+    @EntityGraph(attributePaths = {"item", "item.owner", "requester"})
+    @Query("""
+            select e from ExchangeRequest e
+            where e.status = com.campusflow.exchange.entity.ExchangeStatus.ACCEPTED
+              and e.returnRequestedAt is not null
+              and ((:disputed = true and e.returnDisputedAt is not null)
+                   or (:disputed = false and e.returnDisputedAt is null))
+            order by e.returnRequestedAt asc
+            """)
+    List<ExchangeRequest> findOpenReturns(@Param("disputed") boolean disputed, Pageable page);
+
+    long countByStatusAndReturnDisputedAtIsNotNull(ExchangeStatus status);
+
+    /** Items sent back before the deadline that the giver neither confirmed nor disputed. */
+    @Query("""
+            select e from ExchangeRequest e
+            where e.status = com.campusflow.exchange.entity.ExchangeStatus.ACCEPTED
+              and e.returnSentAt <= :deadline and e.returnDisputedAt is null
+            """)
+    List<ExchangeRequest> findUnconfirmedReturns(@Param("deadline") Instant deadline);
+
+    /** How many items a user sent back as the receiver, since the given time (returns in progress included). */
+    @Query("""
+            select count(e) from ExchangeRequest e
+            where e.requester.id = :userId and e.returnRequestedAt is not null and e.returnRequestedAt >= :since
+            """)
+    long countReturnsSince(@Param("userId") Long userId, @Param("since") Instant since);
+
     /** Paid SHIPPING deals the seller has not shipped since before the deadline. */
     @Query("""
             select e from ExchangeRequest e
             where e.status = com.campusflow.exchange.entity.ExchangeStatus.ACCEPTED
               and e.deliveryMethod = com.campusflow.exchange.entity.DeliveryMethod.SHIPPING
-              and e.paidAt <= :deadline and e.shippedAt is null
+              and e.shippedAt is null
+              and (e.paidAt <= :deadline
+                   or (e.item.itemType <> com.campusflow.item.entity.ItemType.SALE and e.acceptedAt <= :deadline))
             """)
     List<ExchangeRequest> findUnshipped(@Param("deadline") Instant deadline);
 

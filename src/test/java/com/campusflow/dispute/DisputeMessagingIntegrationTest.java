@@ -36,9 +36,7 @@ class DisputeMessagingIntegrationTest extends IntegrationTest {
                 .path("id").asLong();
         mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
         mockMvc.perform(as(buyer, post("/api/exchange-requests/{id}/received", requestId))).andExpect(status().isOk());
-        long disputeId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests/{id}/dispute", requestId),
-                        Map.of("reason", "COUNTERFEIT", "description", "Tai nghe là hàng nhái, không kết nối được"))))
-                .andExpect(status().isCreated())).path("id").asLong();
+        long disputeId = openLegacyComplaint(requestId, "COUNTERFEIT", "Tai nghe là hàng nhái, không kết nối được");
         return new Case(seller, buyer, requestId, disputeId);
     }
 

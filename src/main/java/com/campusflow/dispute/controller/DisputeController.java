@@ -90,6 +90,12 @@ public class DisputeController {
         return disputeService.reportEvidence(id);
     }
 
+    @Operation(summary = "Moderators: photos and videos of a deal someone raised (problem report, return dispute or complaint)")
+    @GetMapping("/api/moderation/exchanges/{id}/evidence")
+    public List<EvidenceResponse> dealEvidenceForCase(@PathVariable Long id) {
+        return disputeService.dealEvidenceForCase(id);
+    }
+
     @Operation(summary = "Moderators: complaints, open ones first")
     @GetMapping("/api/moderation/disputes")
     public PageResponse<DisputeResponse> queue(@RequestParam(required = false) DisputeStatus status,
