@@ -1,7 +1,9 @@
 variable "region" {
-  description = "AWS region; Singapore is the closest to Vietnam."
+  # Sydney: the only region the account's organization SCP allows. Singapore (ap-southeast-1) is closer to
+  # Vietnam if the SCP is ever opened; change it here and in the IAM policy (DEPLOYMENT.md 4.3) together.
+  description = "AWS region (must be allowed by the organization's SCP)."
   type        = string
-  default     = "ap-southeast-1"
+  default     = "ap-southeast-2"
 }
 
 variable "instance_type" {
