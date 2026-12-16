@@ -1,0 +1,17 @@
+# Image used by the deploy pipeline. CI builds and tests the jar once (./mvnw package) and this file only
+# wraps it in a JRE, so the same jar becomes an amd64 and an arm64 (AWS Graviton) image in seconds.
+# For a full build from source on any machine, use the main Dockerfile instead.
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+# Run as non-root user for security
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+    && mkdir -p /app/uploads && chown appuser:appgroup /app/uploads
+USER appuser
+COPY target/campusflow-backend-*.jar app.jar
+EXPOSE 8080
+ENV SPRING_PROFILES_ACTIVE=prod
+# Heap is a share of the container memory limit set in deploy/docker-compose.yml; tune with JAVA_OPTS
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD wget -qO- http://localhost:8080/actuator/health | grep -q '"UP"' || exit 1
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

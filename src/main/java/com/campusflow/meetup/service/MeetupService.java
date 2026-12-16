@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -145,6 +146,7 @@ public class MeetupService {
 
     /** Every 5 minutes: remind both sides of confirmed meetups starting within the reminder window. */
     @Scheduled(fixedDelayString = "${app.meetups.reminder-check-every}", initialDelayString = "${app.meetups.reminder-check-every}")
+    @SchedulerLock(name = "meetup-reminders", lockAtMostFor = "PT5M", lockAtLeastFor = "PT1M")
     @Transactional
     public int sendDueReminders() {
         return sendDueReminders(Instant.now());

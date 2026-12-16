@@ -1,25 +1,27 @@
-# Builds the project and runs all tests on every push and pull request to main/develop.
+# Builds the project and runs all tests: on pull requests, on pushes to develop, and as the first job of
+# the Deploy workflow (pushes to main go through Deploy, so main is never deployed without green tests).
 # Integration tests start MySQL in Docker (Testcontainers); GitHub's Ubuntu runners have Docker installed.
 name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [develop]
   pull_request:
     branches: [main, develop]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build and test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out code
         uses: actions/checkout@v4
