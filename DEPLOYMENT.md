@@ -11,7 +11,7 @@ Tài liệu này mô tả cách CampusFlow chạy trên môi trường thật v�
 Người dùng ──► Cloudflare (DNS, HTTPS, chống DDoS, ẩn IP server)
                    │  chỉ IP của Cloudflare được vào cổng 80/443
                    ▼
-        AWS EC2 t4g.small (Ubuntu 24.04 ARM, Singapore) — Docker Compose
+        AWS EC2 t4g.small (Ubuntu 24.04 ARM, Sydney) — Docker Compose
           ├─ Caddy ─┬─ /                       → frontend (web/current, file tĩnh)
           │         └─ /api  /ws  /uploads     → app-blue HOẶC app-green (Spring Boot)
           ├─ app-blue / app-green (blue-green: chỉ một màu nhận traffic)
@@ -62,7 +62,12 @@ rollback và deploy một bản hỏng 281/281 request trả 200; bản hỏng b
 
 ## 3. Chi phí
 
-Ước tính theo giá on-demand ở Singapore; kiểm tra lại bằng AWS Pricing Calculator.
+Ước tính theo giá on-demand ở Singapore; Sydney (`ap-southeast-2`, region đang dùng) đắt hơn khoảng 1–2 USD/tháng.
+Kiểm tra lại bằng AWS Pricing Calculator.
+
+> Vì sao Sydney: tài khoản AWS nằm trong một AWS Organization có SCP chỉ cho phép `ap-southeast-2`. Muốn chuyển về
+> Singapore (gần Việt Nam hơn) thì mở `ap-southeast-1` trong SCP ở tài khoản quản lý, rồi đổi region ở
+> `infra/variables.tf` và trong IAM policy mục 4.3.
 
 | Thành phần | Khoảng/tháng |
 |---|---|
@@ -99,14 +104,14 @@ IAM → Users → Create user `campusflow-deployer` (không cấp quyền vào c
   "Version": "2012-10-17",
   "Statement": [
     { "Effect": "Allow", "Action": "ec2:*", "Resource": "*",
-      "Condition": { "StringEquals": { "aws:RequestedRegion": "ap-southeast-1" } } },
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "ap-southeast-2" } } },
     { "Effect": "Deny", "Action": "ec2:RunInstances", "Resource": "arn:aws:ec2:*:*:instance/*",
       "Condition": { "StringNotEquals": { "ec2:InstanceType": ["t4g.small", "t4g.medium"] } } },
     { "Effect": "Allow", "Action": ["budgets:*", "ce:GetCostAndUsage", "sts:GetCallerIdentity"], "Resource": "*" }
   ]
 }
 ```
-Tạo access key (loại *Command Line Interface*), rồi **tự gõ** `aws configure` (region `ap-southeast-1`). Không dán key
+Tạo access key (loại *Command Line Interface*), rồi **tự gõ** `aws configure` (region `ap-southeast-2`). Không dán key
 vào chat hay file trong repo. Kiểm tra: `aws sts get-caller-identity`.
 
 ### 4.4 Domain + Cloudflare
