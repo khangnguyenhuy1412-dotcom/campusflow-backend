@@ -388,12 +388,13 @@ git push -u origin feature/ten-tinh-nang         # rồi mở Pull Request vào 
 
 ## 🖼 Lưu trữ ảnh
 - Mặc định (`STORAGE_TYPE=local`): ảnh lưu trong thư mục `uploads/`, phục vụ tại `/uploads/**` (mỗi máy có ảnh riêng, không đồng bộ qua Git).
-- Production nên dùng `STORAGE_TYPE=cloudinary` + `CLOUDINARY_URL` (ảnh qua CDN, không mất khi deploy lại).
+- Production (EC2): `local` trong Docker volume (giữ qua mọi lần deploy, backup hằng đêm), hoặc `cloudinary` + `CLOUDINARY_URL` nếu muốn CDN.
   Ảnh luôn được kiểm tra, resize và xóa metadata (GPS) trước khi lưu, dù dùng loại lưu trữ nào.
 
 ## 🌐 Triển khai
-Xem **[DEPLOYMENT.md](DEPLOYMENT.md)**: biến môi trường, Docker Compose cho VPS, Render/Railway, tạo admin đầu tiên,
-checklist an toàn. Health check: `GET /actuator/health`.
+Production chạy trên **AWS EC2** (Terraform trong `infra/`), Docker Compose + Caddy sau **Cloudflare**, deploy
+**blue-green không gián đoạn** bằng GitHub Actions (`.github/workflows/deploy.yml`, file server trong `deploy/`).
+Xem **[DEPLOYMENT.md](DEPLOYMENT.md)**: kiến trúc, dựng server từng bước, CI/CD, rollback, log, backup, checklist an toàn.
 
 ---
 

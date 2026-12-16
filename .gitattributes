@@ -1,2 +1,8 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# Shell scripts and server config run on Linux: always LF
+*.sh text eol=lf
+deploy/** text eol=lf
+infra/** text eol=lf
+Dockerfile* text eol=lf
