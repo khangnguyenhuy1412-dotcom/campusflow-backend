@@ -21,6 +21,8 @@ import org.springframework.stereotype.Service;
 public class RiskDigestService {
 
     static final int TOP = 20;
+    /** Vietnamese worklists over many cases need room; a cut-off note is worse than a slightly longer one. */
+    static final int DIGEST_TOKENS = 3000;
 
     private final RiskSignals signals;
     private final PayoutService payoutService;
@@ -59,8 +61,9 @@ public class RiskDigestService {
         patterns.put("repeatedBuyerSellerPairs", signals.repeatedPairs());
         patterns.put("sellersWithRefundsOrLostComplaints", signals.sellersWithRefunds());
         patterns.put("buyersWithManyComplaints", signals.buyersWithManyClaims());
+        patterns.put("buyersWithManyReturns", signals.buyersWithManyReturns());
         facts.put("patterns", patterns);
-        return cache.note("PAYMENT_DIGEST", 0L, InsightPrompts.PAYMENT_DIGEST, facts, 1500);
+        return cache.note("PAYMENT_DIGEST", 0L, InsightPrompts.PAYMENT_DIGEST, facts, DIGEST_TOKENS);
     }
 
     /** Moderators: open complaints and problem reports in the order to handle them, with related cases grouped. */
@@ -71,10 +74,12 @@ public class RiskDigestService {
         facts.put("counts", Map.of("openComplaints", complaints.size(), "openProblemReports", problems.size()));
         facts.put("complaints", complaints.stream().limit(TOP).toList());
         facts.put("problemReports", problems.stream().limit(TOP).toList());
+        facts.put("returnsDisputedBySeller", signals.disputedReturns());
         facts.put("openReportsByReason", signals.openReportsByReason());
+        facts.put("buyersWithManyReturns", signals.buyersWithManyReturns());
         facts.put("buyersWithManyComplaints", signals.buyersWithManyClaims());
         facts.put("sellersWithRefundsOrLostComplaints", signals.sellersWithRefunds());
-        return cache.note("CASE_DIGEST", 0L, InsightPrompts.CASE_DIGEST, facts, 1500);
+        return cache.note("CASE_DIGEST", 0L, InsightPrompts.CASE_DIGEST, facts, DIGEST_TOKENS);
     }
 
     /** Flags count most, then being blocked, then the amount (1 point per million). */

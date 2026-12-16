@@ -8,6 +8,9 @@ import com.campusflow.moderation.entity.ReportStatus;
 import com.campusflow.moderation.repository.ReportRepository;
 import com.campusflow.payment.dto.PayoutAccountRequest;
 import com.campusflow.payment.dto.PayoutAccountResponse;
+import com.campusflow.notification.entity.NotificationType;
+import com.campusflow.notification.service.NotificationDraft;
+import com.campusflow.notification.service.NotificationService;
 import com.campusflow.payment.dto.PayoutQueueEntry;
 import com.campusflow.payment.entity.Payment;
 import com.campusflow.payment.entity.PaymentStatus;
@@ -52,6 +55,7 @@ public class PayoutService {
     private final ApplicationEventPublisher events;
     private final Duration coolingOff;
     private final ReportRepository reportRepository;
+    private final NotificationService notificationService;
 
     static final Duration NEW_ACCOUNT = Duration.ofDays(14);
     static final Duration RECENT_BANK_CHANGE = Duration.ofDays(7);
@@ -61,9 +65,10 @@ public class PayoutService {
 
     public PayoutService(PaymentRepository paymentRepository, PayoutAccountRepository accountRepository,
             SupportTicketRepository ticketRepository, UserRepository userRepository, AuditService auditService,
-            ApplicationEventPublisher events, ReportRepository reportRepository,
-            @Value("${app.payment.payout-account-cooling-off:24h}") Duration coolingOff) {
+            ApplicationEventPublisher events, ReportRepository reportRepository, NotificationService notificationService,
+            @Value("${app.payment.payout-account-cooling-off:0s}") Duration coolingOff) {
         this.reportRepository = reportRepository;
+        this.notificationService = notificationService;
         this.paymentRepository = paymentRepository;
         this.accountRepository = accountRepository;
         this.ticketRepository = ticketRepository;
@@ -80,7 +85,10 @@ public class PayoutService {
         return accountRepository.findById(userId).map(account -> PayoutAccountResponse.from(account, coolingOff));
     }
 
-    /** Adds or changes the account. Only a real change restarts the cooling-off period. */
+    /**
+     * Adds or changes the account. Every real change is told to the owner (so a stolen login that
+     * redirects their money is noticed) and flagged to admins in the payout queue for a week.
+     */
     @Transactional
     public PayoutAccountResponse saveMyAccount(Long userId, PayoutAccountRequest request) {
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
@@ -98,26 +106,49 @@ public class PayoutService {
             account.setUpdatedAt(Instant.now());
             accountRepository.save(account);
             log.info("User {} changed their payout account", userId);
+            notificationService.create(new NotificationDraft(user, NotificationType.PAYOUT_ACCOUNT_CHANGED,
+                    "Tài khoản nhận tiền vừa được cập nhật",
+                    "Tiền bán hàng và tiền hoàn sẽ được chuyển vào " + bankName + " " + masked(number)
+                            + ". Nếu không phải bạn thay đổi, hãy đổi mật khẩu và liên hệ Hỗ trợ ngay.",
+                    null, null, null));
         }
         return PayoutAccountResponse.from(account, coolingOff);
     }
 
+    /** Only the last 4 digits, as in the bank's own notifications. */
+    private static String masked(String number) {
+        return "****" + number.substring(Math.max(0, number.length() - 4));
+    }
+
     // ------------------------------------------------------------------ admin queue
 
-    /** Refunds to buyers ({@code refund = true}) or payouts to sellers, oldest first. */
+    /**
+     * Refunds to buyers ({@code refund = true}) or payouts to sellers, oldest first. A payout whose deal
+     * still has an open problem is left out (see {@link #held}), so it cannot be paid by mistake.
+     */
     @Transactional(readOnly = true)
     public List<PayoutQueueEntry> queue(boolean refund) {
         Instant now = Instant.now();
         return paymentRepository.findByStatusOrderByPaidAtAscIdAsc(statusFor(refund)).stream()
+                .filter(payment -> refund || openProblems(payment) == 0)
                 .map(payment -> toEntry(payment, now, refund))
                 .toList();
     }
 
-    /** How much is waiting, for the admin dashboard badge. */
+    /** Payouts to sellers on hold until staff settle a problem about the deal; read-only for the admin. */
+    @Transactional(readOnly = true)
+    public List<PayoutQueueEntry> held() {
+        Instant now = Instant.now();
+        return paymentRepository.findByStatusOrderByPaidAtAscIdAsc(PaymentStatus.RELEASE_PENDING).stream()
+                .filter(payment -> openProblems(payment) > 0)
+                .map(payment -> toEntry(payment, now, false))
+                .toList();
+    }
+
+    /** How much can be transferred now, for the admin dashboard badge (held payouts are not counted). */
     @Transactional(readOnly = true)
     public long waitingCount() {
-        return paymentRepository.countByStatus(PaymentStatus.REFUND_PENDING)
-                + paymentRepository.countByStatus(PaymentStatus.RELEASE_PENDING);
+        return paymentRepository.countByStatus(PaymentStatus.REFUND_PENDING) + queue(false).size();
     }
 
     /**
@@ -230,7 +261,7 @@ public class PayoutService {
         if (!account.get().getAccountHolder().equals(PayoutAccount.holderFor(recipient.getFullName()))) {
             return "The account holder no longer matches the user's name; they must save the account again";
         }
-        if (account.get().getUpdatedAt().plus(coolingOff).isAfter(now)) {
+        if (!coolingOff.isZero() && account.get().getUpdatedAt().plus(coolingOff).isAfter(now)) {
             return "The bank account was changed recently; wait until the cooling-off period ends";
         }
         if (!refund && openProblems > 0) {

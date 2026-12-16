@@ -47,6 +47,13 @@ public class ChatController {
         return chatService.start(userId, request.itemId());
     }
 
+    @Operation(summary = "Open (or create) the conversation about an exchange request; either side, so sellers can write first")
+    @RateLimit(policy = RateLimitPolicy.CHAT_MESSAGE, key = RateLimit.Key.USER)
+    @PostMapping("/for-request/{requestId}")
+    public ConversationResponse startForRequest(@CurrentUserId Long userId, @PathVariable Long requestId) {
+        return chatService.startForRequest(userId, requestId);
+    }
+
     @Operation(summary = "Your conversations, most recently active first, with unread counts")
     @GetMapping
     public PageResponse<ConversationResponse> list(@CurrentUserId Long userId,

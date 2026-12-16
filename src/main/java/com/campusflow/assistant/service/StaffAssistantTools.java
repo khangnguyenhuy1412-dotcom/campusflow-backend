@@ -191,6 +191,8 @@ public class StaffAssistantTools {
         data.put("strikesLast30Days", trust.recentStrikes());
         data.put("cancelledAfterAgreeing", trust.cancelledAfterAccept());
         data.put("staffWarnings", trust.warnings());
+        data.put("itemsReturnedLast30Days", trust.recentReturns());
+        data.put("itemsReturnedTotal", trust.returns());
         data.put("tradingBlockedUntil", time(trust.tradingBlockedUntil()));
         data.put("strikeHistory", trustService.strikesOf(userId).stream().limit(10).map(StaffAssistantTools::strike).toList());
         data.put("reportsAgainstThem", reportRepository.countByTargetUser_IdAndAutomaticFalse(userId));

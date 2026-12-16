@@ -297,7 +297,7 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         mockMvc.perform(as(user, withJson(put("/api/users/me/payout-account"),
                         Map.of("bankName", "Vietcombank", "accountNumber", "0123456789"))))
                 .andExpect(status().isOk());
-        // Skip the cooling-off period
+        // An account saved a while ago (no "changed recently" flag)
         jdbcTemplate.update("update payout_accounts set updated_at = ? where user_id = ?",
                 java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2))), user.id());
     }
@@ -412,13 +412,16 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", entry.path("paymentId").asLong()),
                 Map.of("reference", "FT-REFUND-1")))).andExpect(status().isConflict());
 
-        // A freshly added account is not paid to right away
+        // A freshly added account can be paid right away; the owner is told and admins see a flag
         mockMvc.perform(as(deal.buyer(), withJson(put("/api/users/me/payout-account"),
                         Map.of("bankName", "Vietcombank", "accountNumber", "0123456789"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accountHolder").value("BUYER"));
-        assertThat(entryFor(queue(admin, "refund"), ref).path("blockedReason").asString()).contains("changed recently");
-        addPayoutAccount(deal.buyer());
+        JsonNode fresh = entryFor(queue(admin, "refund"), ref);
+        assertThat(fresh.hasNonNull("blockedReason")).isFalse();
+        assertThat(fresh.path("riskFlags").toString()).contains("BANK_ACCOUNT_CHANGED_RECENTLY");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'PAYOUT_ACCOUNT_CHANGED'",
+                Integer.class, deal.buyer().id())).isEqualTo(1);
 
         mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", entry.path("paymentId").asLong()),
                         Map.of("reference", "FT-REFUND-1"))))
@@ -449,12 +452,15 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
                 .andExpect(status().isCreated())).path("id").asLong();
 
         TestUser admin = admin();
-        JsonNode entry = entryFor(queue(admin, "payout"), ref);
+        // While the problem is open the payout is held: not in the payout list, only in the read-only held list
+        assertThat(queue(admin, "payout").findValues("txnRef").stream().map(JsonNode::asString)).doesNotContain(ref);
+        JsonNode entry = entryFor(read(mockMvc.perform(as(admin, get("/api/admin/payouts/held"))).andExpect(status().isOk())), ref);
         assertThat(entry.path("openProblems").asLong()).isEqualTo(1);
         long paymentId = entry.path("paymentId").asLong();
         mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", paymentId), Map.of("reference", "FT-OUT-1"))))
                 .andExpect(status().isConflict());
         mockMvc.perform(as(admin, post("/api/moderation/support-tickets/{id}/close", ticketId))).andExpect(status().isOk());
+        entryFor(queue(admin, "payout"), ref);
 
         // The seller, made admin, cannot pay themselves
         TestUser sellerAdmin = withRole(deal.seller(), "ROLE_ADMIN");

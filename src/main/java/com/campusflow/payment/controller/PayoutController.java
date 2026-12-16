@@ -53,6 +53,12 @@ public class PayoutController {
         return payoutService.queue(!"payout".equalsIgnoreCase(type));
     }
 
+    @Operation(summary = "Admin: payouts on hold while a problem about the deal is open (cannot be paid yet)")
+    @GetMapping("/api/admin/payouts/held")
+    public List<PayoutQueueEntry> held() {
+        return payoutService.held();
+    }
+
     @Operation(summary = "Admin: how many refunds and payouts are waiting")
     @GetMapping("/api/admin/payouts/count")
     public Map<String, Long> count() {

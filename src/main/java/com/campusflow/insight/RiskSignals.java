@@ -96,6 +96,37 @@ public class RiskSignals {
                 ORDER BY rejected DESC, complaints DESC LIMIT ?""", LIMIT);
     }
 
+    /** Receivers who send many items back (at least 3 in 30 days): worth a look, never blocked automatically. */
+    public List<Map<String, Object>> buyersWithManyReturns() {
+        return jdbc.queryForList("""
+                SELECT CONCAT(u.full_name, ' (#', u.id, ')') AS buyer,
+                       COUNT(*) AS returnsLast30Days,
+                       (SELECT COUNT(*) FROM exchange_requests r WHERE r.requester_id = u.id
+                          AND (r.delivered_at IS NOT NULL OR r.completed_at IS NOT NULL)) AS itemsReceivedOrReturned,
+                       SUM(e.return_disputed_at IS NOT NULL) AS returnsDisputedBySeller,
+                       (SELECT COUNT(*) FROM user_staff_notes n WHERE n.user_id = u.id) AS staffNotes
+                FROM exchange_requests e JOIN users u ON u.id = e.requester_id
+                WHERE e.return_requested_at >= NOW() - INTERVAL 30 DAY
+                GROUP BY u.id HAVING COUNT(*) >= 3
+                ORDER BY returnsLast30Days DESC LIMIT ?""", LIMIT);
+    }
+
+    /** Returns the seller says came back wrong: staff compare both sides' photos (oldest first). */
+    public List<Map<String, Object>> disputedReturns() {
+        return jdbc.queryForList("""
+                SELECT e.id AS dealId, i.title AS item, e.return_reason AS returnReason,
+                       CONCAT(b.full_name, ' (#', b.id, ')') AS buyer, CONCAT(s.full_name, ' (#', s.id, ')') AS seller,
+                       TIMESTAMPDIFF(HOUR, e.return_disputed_at, NOW()) AS ageHours,
+                       (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.exchange_request_id = e.id
+                          AND p.status = 'PAID') AS moneyHeldVnd,
+                       (SELECT COUNT(*) FROM evidence_files f WHERE f.exchange_request_id = e.id AND f.uploaded_by = b.id) AS buyerEvidence,
+                       (SELECT COUNT(*) FROM evidence_files f WHERE f.exchange_request_id = e.id AND f.uploaded_by = s.id) AS sellerEvidence
+                FROM exchange_requests e JOIN items i ON i.id = e.item_id
+                JOIN users b ON b.id = e.requester_id JOIN users s ON s.id = i.user_id
+                WHERE e.status = 'ACCEPTED' AND e.return_disputed_at IS NOT NULL
+                ORDER BY e.return_disputed_at LIMIT ?""", LIMIT);
+    }
+
     /** Open complaints with what is at stake and the history of both sides, most urgent first. */
     public List<Map<String, Object>> openComplaints() {
         List<Map<String, Object>> rows = jdbc.queryForList("""

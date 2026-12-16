@@ -58,14 +58,18 @@ public enum NotificationType {
     EXCHANGE_SHIPPED(true),
     /** Emailed: an accepted meetup deal has not moved for a week and will be cancelled soon. */
     EXCHANGE_STALE(true),
-    /** Emailed: the user spoiled a deal (counted towards a temporary trading block). */
+    /** Emailed: the user spoiled a deal (shown to the people they trade with). */
     DEAL_STRIKE(true),
     /** Emailed: a staff warning about the user's behaviour. */
     ACCOUNT_WARNING(true),
     /** The writer changed a review about the user, or marked it resolved. */
     REVIEW_UPDATED(false),
     /** The other side wrote privately about a review. */
-    REVIEW_MESSAGE(false);
+    REVIEW_MESSAGE(false),
+    /** Emailed: a step of an item return (requested, sent back, received, disputed). */
+    EXCHANGE_RETURN(true),
+    /** Emailed: the bank account money is paid into was changed (so an account takeover is noticed). */
+    PAYOUT_ACCOUNT_CHANGED(true);
 
     private final boolean emailed;
 

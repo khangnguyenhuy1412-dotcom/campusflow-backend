@@ -2,6 +2,8 @@ package com.campusflow.moderation.controller;
 
 import com.campusflow.dispute.entity.DisputeStatus;
 import com.campusflow.dispute.repository.DisputeRepository;
+import com.campusflow.exchange.entity.ExchangeStatus;
+import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.moderation.dto.StaffInboxResponse;
 import com.campusflow.moderation.entity.ReportStatus;
 import com.campusflow.moderation.repository.ReportRepository;
@@ -22,6 +24,7 @@ public class StaffInboxController {
     private final ReportRepository reportRepository;
     private final DisputeRepository disputeRepository;
     private final SupportTicketRepository ticketRepository;
+    private final ExchangeRequestRepository exchangeRepository;
 
     @Operation(summary = "Counters of work waiting for staff: open reports, open complaints, unanswered support messages")
     @GetMapping("/api/moderation/inbox")
@@ -30,6 +33,7 @@ public class StaffInboxController {
         return new StaffInboxResponse(
                 reportRepository.countByStatus(ReportStatus.OPEN),
                 disputeRepository.countByStatus(DisputeStatus.OPEN),
-                ticketRepository.countAwaitingStaff());
+                ticketRepository.countAwaitingStaff(),
+                exchangeRepository.countByStatusAndReturnDisputedAtIsNotNull(ExchangeStatus.ACCEPTED));
     }
 }

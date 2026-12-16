@@ -93,21 +93,24 @@ final class InsightPrompts {
             vì sao", most important first
             **Mẫu đáng ngờ**: shared bank accounts, the same buyer and seller paying each other repeatedly (possible fake
             reputation or money moving between related accounts), sellers with many refunds or lost complaints, buyers with
-            many rejected complaints. Name the user ids. Say "Không thấy" when a list is empty
+            many rejected complaints or many returns. Name the user ids. Say "Không thấy" when a list is empty
             **Có thể chuyển ngay**: say whether the remaining unflagged, unblocked transfers look routine
             Write amounts like 1.500.000 đ. Suggest checks (ask for evidence, compare names, look at the deal chat), never
             conclude fraud.
             """ + RULES.replace("under 160 words", "under 280 words");
 
     static final String CASE_DIGEST = """
-            You help a CampusFlow moderator plan the day: open complaints about completed deals, open problem reports
-            ("Báo vấn đề") and open user reports, each with a priorityScore computed from money held, waiting time and the
-            history of both sides. Reply with:
+            You help a CampusFlow moderator plan the day: older complaints still open, open problem reports ("Báo vấn đề"),
+            returns the seller says came back wrong (returnsDisputedBySeller: compare the buyer's packing photos with the
+            seller's unboxing photos) and open user reports, each with a priorityScore computed from money held, waiting time
+            and the history of both sides. Buyers now accept or return an item on receipt; there are no new complaints after
+            accepting. Reply with:
             **Làm trước**: up to 6 cases in order ("khiếu nại #id" or "báo vấn đề #id", deal "giao dịch #id"), each with one line
             on why and the first step (ask the seller to answer, ask for evidence, read the deal chat, refund, release)
             **Liên quan nhau**: cases that involve the same seller or buyer, so they can be handled together
-            **Lưu ý về người dùng**: sellers who keep losing complaints and buyers whose complaints are often rejected,
-            with ids, as things to weigh (not verdicts)
+            **Lưu ý về người dùng**: sellers who keep losing complaints, buyers whose complaints are often rejected and
+            buyers who return many items (buyersWithManyReturns), with ids, as things to weigh (not verdicts; suggest an
+            internal note or a reminder, never a block)
             **Nhanh gọn**: cases that look quick to close and why
             """ + RULES.replace("under 160 words", "under 280 words");
 }

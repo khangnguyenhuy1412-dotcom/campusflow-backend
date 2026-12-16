@@ -112,6 +112,10 @@ public class SupportService {
         ExchangeRequest deal = exchangeRepository.findWithDetailsById(exchangeId)
                 .filter(found -> found.isParticipant(userId))
                 .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
+        if (reason == DealProblemReason.RETURN_MISMATCH) {
+            // Return disputes have their own queue for staff, not the support inbox
+            throw ApiException.badRequest("Use \"The returned item is wrong\" on the deal page for a return");
+        }
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
         String text = "[" + reason.label() + "] " + message.strip();
         var existing = ticketRepository.findFirstByUserIdAndRelatedExchangeIdAndStatusOrderByIdDesc(

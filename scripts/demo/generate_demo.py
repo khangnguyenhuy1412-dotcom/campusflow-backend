@@ -276,12 +276,15 @@ for _ in range(55):
     if random.random() < 0.8:
         review(did, buyer, seller, random.choice([5, 5, 5, 4]), random.choice(GOOD_COMMENTS))
 
-# Paid, completed recently: waiting for the admin to pay the seller (payout queue)
+# Paid, completed recently: a few still wait for the admin to pay the seller (payout queue), the rest were paid
+waiting_payouts = 0
 for _ in range(16):
     seller, buyer = random.choice(GOOD + [SINHVIEN]), random.choice(NORMAL)
     if seller == buyer:
         continue
-    did = deal(seller, buyer, "COMPLETED", random.randint(1, 4) * DAY, paid=True, pay_status="RELEASE_PENDING")
+    waiting_payouts += 1
+    did = deal(seller, buyer, "COMPLETED", random.randint(1, 4) * DAY, paid=True,
+               pay_status="RELEASE_PENDING" if waiting_payouts <= 3 else "SETTLED")
     if random.random() < 0.5:
         review(did, buyer, seller, random.choice([5, 4]), random.choice(GOOD_COMMENTS), minutes_after=20)
 
@@ -294,8 +297,9 @@ for _ in range(12):
 REFUND_PENDING_DEALS = []
 for i in range(6):
     seller, buyer = random.sample(NORMAL, 2)
-    did = deal(seller, buyer, "CANCELLED", random.randint(1, 4) * DAY, paid=True, pay_status="REFUND_PENDING")
-    REFUND_PENDING_DEALS.append(did)
+    did = deal(seller, buyer, "CANCELLED", random.randint(1, 4) * DAY, paid=True, pay_status="REFUND_PENDING" if i < 4 else "REFUNDED")
+    if i < 4:
+        REFUND_PENDING_DEALS.append(did)
 for i in range(8):
     seller, buyer = random.sample(NORMAL, 2)
     deal(seller, buyer, "CANCELLED", random.randint(10, 50) * DAY, paid=True, pay_status="REFUNDED")
@@ -492,7 +496,7 @@ BANKS = ["Vietcombank", "Techcombank", "MB Bank", "ACB", "VPBank", "TPBank", "BI
 for uid in sorted(PAYOUT_USERS | {1012, 1013, 1014}):
     if uid in (SINHVIEN, SINHVIEN2) or uid not in NAME:
         continue
-    if uid != 1018 and random.random() < 0.12:
+    if uid not in (1012, 1014, 1018) and random.random() < 0.12:
         continue  # some people have not added an account yet
     number = "1903" + str(uid * 7919)[:8]
     changed_days = random.randint(5, 60)

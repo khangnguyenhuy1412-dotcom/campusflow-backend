@@ -16,4 +16,8 @@ public interface EvidenceFileRepository extends JpaRepository<EvidenceFile, Long
     long countByExchangeRequestIdAndUploadedById(Long exchangeRequestId, Long uploadedById);
 
     long countByReportId(Long reportId);
+
+    /** Photos or videos one side added to a deal since a moment (e.g. since a return was requested). */
+    long countByExchangeRequestIdAndUploadedByIdAndCreatedAtGreaterThanEqual(Long exchangeRequestId, Long uploadedById,
+            java.time.Instant since);
 }
