@@ -11,6 +11,8 @@ public enum DealProblemReason {
     WRONG_ITEM("Gửi sai món"),
     /** The other side acts in bad faith: agrees and vanishes, fake listing or order, harassment over the deal. */
     BAD_FAITH("Bên kia cố tình phá"),
+    /** The giver says a returned item came back wrong or damaged (needs their photo of opening it). */
+    RETURN_MISMATCH("Hàng trả về không đúng"),
     OTHER("Vấn đề khác");
 
     private final String label;

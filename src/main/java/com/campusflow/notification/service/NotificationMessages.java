@@ -90,8 +90,8 @@ public final class NotificationMessages {
                     null, item, request);
             case DELIVERED -> new NotificationDraft(requester, NotificationType.EXCHANGE_DELIVERED,
                     "Bạn đã nhận được " + itemTitle + " chưa?",
-                    owner.getFullName() + " báo đã giao " + itemTitle + ". Kiểm tra đồ rồi bấm \"Đã nhận được đồ\", hoặc"
-                            + " \"Chưa nhận được\" nếu có vấn đề. Sau 3 ngày không phản hồi, giao dịch sẽ tự hoàn tất.",
+                    owner.getFullName() + " báo đã giao " + itemTitle + ". Kiểm tra đồ rồi chọn \"Nhận hàng\" hoặc"
+                            + " \"Trả hàng\". Sau 3 ngày không phản hồi, giao dịch tự hoàn tất (tính là nhận hàng).",
                     owner, item, request);
             case NOT_RECEIVED -> new NotificationDraft(owner, NotificationType.EXCHANGE_NOT_RECEIVED,
                     "Người nhận báo chưa nhận được đồ",
@@ -131,8 +131,8 @@ public final class NotificationMessages {
             case SHIPPED -> new NotificationDraft(requester, NotificationType.EXCHANGE_SHIPPED,
                     itemTitle + " đã được gửi đi",
                     owner.getFullName() + " đã gửi hàng qua " + request.getShippingCarrier() + ", mã vận đơn "
-                            + request.getTrackingCode() + ". Nhận hàng và kiểm tra xong thì bấm \"Đã nhận được đồ\";"
-                            + " có vấn đề thì bấm \"Báo vấn đề\". Sau 7 ngày không phản hồi, giao dịch sẽ tự hoàn tất.",
+                            + request.getTrackingCode() + ". Kiểm tra hàng (nên quay video lúc mở) rồi chọn \"Nhận hàng\" hoặc"
+                            + " \"Trả hàng\". Sau 7 ngày không phản hồi, giao dịch tự hoàn tất (tính là nhận hàng).",
                     owner, item, request);
             case SHIP_OVERDUE -> new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
                     "Giao dịch đã hủy vì người bán chưa gửi hàng",
@@ -148,6 +148,29 @@ public final class NotificationMessages {
                     "Ban quản trị đã hoàn tất giao dịch",
                     "Sau khi xem xét, ban quản trị đã hoàn tất giao dịch " + itemTitle
                             + ". Nếu người mua đã thanh toán online, tiền sẽ được chuyển cho bạn.",
+                    null, item, request);
+            case RETURN_REQUESTED -> new NotificationDraft(owner, NotificationType.EXCHANGE_RETURN,
+                    requester.getFullName() + " muốn trả lại " + itemTitle,
+                    "Lý do: " + request.getReturnReason().label() + ". Người mua tự chịu phí gửi trả. Khi nhận lại đồ,"
+                            + " hãy kiểm tra (nên quay video lúc mở) rồi xác nhận để hoàn tiền cho người mua.",
+                    requester, item, request);
+            case RETURN_SENT -> new NotificationDraft(owner, NotificationType.EXCHANGE_RETURN,
+                    requester.getFullName() + " đã gửi trả " + itemTitle,
+                    (request.getReturnTrackingCode() == null ? "Người mua báo đã trao lại đồ cho bạn."
+                            : "Gửi qua " + request.getReturnCarrier() + ", mã vận đơn " + request.getReturnTrackingCode() + ".")
+                            + " Nhận được thì bấm \"Đã nhận lại hàng\"; hàng không đúng thì bấm \"Hàng trả về không đúng\"."
+                            + " Sau 7 ngày không phản hồi, người mua sẽ được hoàn tiền.",
+                    requester, item, request);
+            case RETURN_DISPUTED -> new NotificationDraft(owner, NotificationType.EXCHANGE_RETURN,
+                    "Đã gửi báo cáo hàng trả về cho ban quản trị",
+                    "Ban quản trị sẽ so bằng chứng của hai bên về " + itemTitle + " rồi quyết định. Tiền vẫn được giữ đến lúc đó.",
+                    null, item, request);
+            case RETURNED -> new NotificationDraft(requester, NotificationType.EXCHANGE_RETURN,
+                    "Trả hàng xong: bạn sẽ được hoàn tiền",
+                    (event.actorId() == null
+                            ? owner.getFullName() + " không phản hồi trong 7 ngày sau khi bạn gửi trả " + itemTitle + "."
+                            : owner.getFullName() + " đã nhận lại " + itemTitle + ".")
+                            + " Nếu bạn đã thanh toán online, ban quản trị sẽ hoàn tiền vào tài khoản nhận tiền của bạn.",
                     null, item, request);
         };
     }
@@ -183,6 +206,11 @@ public final class NotificationMessages {
                     NotificationType.EXCHANGE_CANCELLED, "Giao dịch đã hủy vì quá hạn gửi hàng",
                     "Bạn chưa gửi " + itemTitle + " trong hạn sau khi người mua thanh toán nên giao dịch đã tự hủy"
                             + " và người mua được hoàn tiền.",
+                    null, request.getItem(), request));
+            case RETURN_DISPUTED -> Optional.of(new NotificationDraft(request.getRequester(),
+                    NotificationType.EXCHANGE_RETURN, "Người bán báo hàng trả về không đúng",
+                    request.getOwner().getFullName() + " báo " + itemTitle + " gửi trả về không đúng như lúc giao."
+                            + " Ban quản trị sẽ so ảnh/video lúc bạn gửi trả với lúc người bán mở hàng rồi quyết định.",
                     null, request.getItem(), request));
             default -> Optional.empty();
         };
@@ -263,15 +291,6 @@ public final class NotificationMessages {
             com.campusflow.dispute.entity.DisputeReason.DAMAGED, "hư hỏng",
             com.campusflow.dispute.entity.DisputeReason.MISSING_PARTS, "thiếu phụ kiện",
             com.campusflow.dispute.entity.DisputeReason.OTHER, "lý do khác");
-
-    public static NotificationDraft forDisputeOpened(com.campusflow.dispute.entity.Dispute dispute) {
-        ExchangeRequest request = dispute.getExchangeRequest();
-        return new NotificationDraft(request.getOwner(), NotificationType.DISPUTE_OPENED,
-                "Khiếu nại về " + quote(request.getItem().getTitle()),
-                request.getRequester().getFullName() + " khiếu nại: " + DISPUTE_REASONS.get(dispute.getReason())
-                        + ". Hãy trả lời và gửi video đóng gói / bàn giao để ban quản trị xem xét.",
-                request.getRequester(), request.getItem(), request);
-    }
 
     public static NotificationDraft forDisputeResponded(com.campusflow.dispute.entity.Dispute dispute) {
         ExchangeRequest request = dispute.getExchangeRequest();

@@ -67,11 +67,13 @@ class ExchangeServiceTest {
     private BlockService blockService;
     @Spy
     private ExchangeProperties properties = new ExchangeProperties(Duration.ofDays(3), Duration.ofDays(7), Duration.ofDays(3),
-            Duration.ofHours(24), Duration.ofDays(7), Duration.ofDays(3), Duration.ofMinutes(15));
+            Duration.ofHours(24), Duration.ofDays(7), Duration.ofDays(3), Duration.ofDays(7), Duration.ofMinutes(15));
     @Mock
     private AuditService auditService;
     @Mock
     private TrustService trustService;
+    @Mock
+    private com.campusflow.dispute.repository.EvidenceFileRepository evidenceRepository;
     @InjectMocks
     private ExchangeService service;
 
@@ -86,7 +88,6 @@ class ExchangeServiceTest {
         category = Category.builder().id(1L).name("Books").slug("books").build();
         lenient().when(userRepository.findById(REQUESTER)).thenReturn(Optional.of(requester));
         lenient().when(exchangeRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(trustService.maxOpenRequests(any())).thenReturn(5);
     }
 
     private Item item(Long id, User itemOwner, ItemType type, ItemStatus status) {
@@ -154,7 +155,7 @@ class ExchangeServiceTest {
     }
 
     @Test
-    void exchangeListingRequiresAnOfferedItem() {
+    void exchangeListingNeedsAnOfferedItemOrADescription() {
         item(10L, owner, ItemType.EXCHANGE, ItemStatus.AVAILABLE);
 
         assertThatThrownBy(() -> service.create(REQUESTER, new CreateExchangeRequest(10L, null, null, null)))

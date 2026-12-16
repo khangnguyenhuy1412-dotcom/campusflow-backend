@@ -30,9 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps trading fair for both sides. People who spoil deals (cancel after agreeing, let a deal lapse,
- * or are found acting in bad faith by staff) collect strikes; {@value #STRIKES_FOR_BLOCK} within
- * {@link #STRIKE_WINDOW} block them from trading for {@link #BLOCK_FOR}. New accounts may keep fewer
- * requests open, and each side sees the other's record before committing.
+ * or are found acting in bad faith by staff) collect strikes. Strikes never block anyone on their own:
+ * the other side sees the count before committing and decides, and only staff can block trading, as a
+ * decision on a reviewed case.
  * <p>
  * A cancellation is not held against someone who reported a problem about the deal first (e.g. the
  * other side never showed up): staff look at those cases instead.
@@ -42,12 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TrustService {
 
-    static final int STRIKES_FOR_BLOCK = 3;
     static final Duration STRIKE_WINDOW = Duration.ofDays(30);
-    static final Duration BLOCK_FOR = Duration.ofDays(7);
     static final Duration NEW_ACCOUNT_AGE = Duration.ofDays(7);
-    static final int MAX_OPEN_REQUESTS = 5;
-    static final int MAX_OPEN_REQUESTS_NEW_ACCOUNT = 2;
     private static final DateTimeFormatter UNTIL = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM")
             .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
@@ -59,20 +55,14 @@ public class TrustService {
 
     // ------------------------------------------------------------------ checks used by other modules
 
-    /** Refuses trading actions while the user is blocked. */
+    /** Refuses trading actions while staff have blocked the user. */
     @Transactional(readOnly = true)
     public void requireCanTrade(Long userId) {
         Instant until = userRepository.findById(userId).map(User::getTradingBlockedUntil).orElse(null);
         if (until != null && until.isAfter(Instant.now())) {
             throw ApiException.forbidden("You cannot trade until " + until
-                    + " because several of your deals were spoiled; contact support if this is a mistake");
+                    + " by a moderator's decision; contact support if this is a mistake");
         }
-    }
-
-    /** How many requests the user may have waiting for an answer at the same time. */
-    @Transactional(readOnly = true)
-    public int maxOpenRequests(Long userId) {
-        return isNewAccount(userId) ? MAX_OPEN_REQUESTS_NEW_ACCOUNT : MAX_OPEN_REQUESTS;
     }
 
     @Transactional(readOnly = true)
@@ -87,6 +77,8 @@ public class TrustService {
                 strikeRepository.countByUserIdAndKindInAndPardonedAtIsNull(userId,
                         EnumSet.of(StrikeKind.BUYER_CANCELLED_AFTER_ACCEPT, StrikeKind.SELLER_CANCELLED_AFTER_ACCEPT)),
                 strikeRepository.countByUserIdAndKindInAndPardonedAtIsNull(userId, EnumSet.of(StrikeKind.WARNING)),
+                exchangeRepository.countReturnsSince(userId, now.minus(STRIKE_WINDOW)),
+                exchangeRepository.countReturnsSince(userId, Instant.EPOCH),
                 user.getCreatedAt(),
                 isNewAccount(user),
                 blocked);
@@ -163,7 +155,7 @@ public class TrustService {
         return strikeRepository.findByUserIdOrderByIdDesc(userId).stream().map(StrikeResponse::from).toList();
     }
 
-    /** Staff take back a strike recorded by mistake; a block it caused is lifted if no longer deserved. */
+    /** Staff take back a strike recorded by mistake; a staff block is lifted once no confirmed strike is left. */
     @Transactional
     public StrikeResponse pardon(Long staffId, Long strikeId) {
         DealStrike strike = strikeRepository.findById(strikeId).orElseThrow(() -> ApiException.notFound("Strike not found"));
@@ -174,9 +166,9 @@ public class TrustService {
             strike.setPardonedAt(Instant.now());
             strike.setPardonedBy(userRepository.getReferenceById(staffId));
             User user = strike.getUser();
-            long active = strikeRepository.countByUserIdAndCountsTrueAndPardonedAtIsNullAndCreatedAtAfter(user.getId(),
-                    Instant.now().minus(STRIKE_WINDOW));
-            if (active < STRIKES_FOR_BLOCK && user.getTradingBlockedUntil() != null) {
+            boolean confirmedLeft = strikeRepository.countByUserIdAndKindInAndPardonedAtIsNull(user.getId(),
+                    EnumSet.of(StrikeKind.STAFF_CONFIRMED)) > 0;
+            if (!confirmedLeft && user.getTradingBlockedUntil() != null) {
                 user.setTradingBlockedUntil(null);
             }
         }
@@ -194,15 +186,11 @@ public class TrustService {
                 Instant.now().minus(STRIKE_WINDOW));
         log.info("Strike {} for user {} ({} in the last {} days)", kind, user.getId(), active, STRIKE_WINDOW.toDays());
         User recipient = userRepository.findById(user.getId()).orElseThrow();
-        if (active >= STRIKES_FOR_BLOCK) {
-            extendBlock(recipient, Instant.now().plus(BLOCK_FOR), note, deal);
-        } else {
-            notificationService.create(new NotificationDraft(recipient, NotificationType.DEAL_STRIKE,
-                    "Bạn bị ghi nhận 1 lượt bùng (" + active + "/" + STRIKES_FOR_BLOCK + ")",
-                    note + ". Đủ " + STRIKES_FOR_BLOCK + " lượt trong 30 ngày, bạn sẽ bị tạm khóa giao dịch "
-                            + BLOCK_FOR.toDays() + " ngày. Nếu có nhầm lẫn, hãy liên hệ hỗ trợ.",
-                    null, deal == null ? null : deal.getItem(), deal));
-        }
+        // No automatic block: the count is shown to whoever trades with them next, and they decide
+        notificationService.create(new NotificationDraft(recipient, NotificationType.DEAL_STRIKE,
+                "Bạn bị ghi nhận 1 lượt bùng (" + active + " lượt trong 30 ngày)",
+                note + ". Người giao dịch với bạn sẽ thấy số lượt này trước khi chốt. Nếu có nhầm lẫn, hãy liên hệ hỗ trợ.",
+                null, deal == null ? null : deal.getItem(), deal));
     }
 
     private void extendBlock(User user, Instant until, String note, ExchangeRequest deal) {
@@ -210,7 +198,7 @@ public class TrustService {
             user.setTradingBlockedUntil(until);
         }
         notificationService.create(new NotificationDraft(user, NotificationType.DEAL_STRIKE,
-                "Tài khoản bị tạm khóa giao dịch",
+                "Ban quản trị tạm khóa giao dịch của bạn",
                 note + ". Bạn không thể gửi yêu cầu, chấp nhận giao dịch hay đăng tin đến "
                         + UNTIL.format(user.getTradingBlockedUntil()) + ". Nếu có nhầm lẫn, hãy liên hệ hỗ trợ.",
                 null, deal == null ? null : deal.getItem(), deal));
@@ -219,10 +207,6 @@ public class TrustService {
     private boolean hasOpenProblem(Long userId, Long exchangeId) {
         return ticketRepository.findFirstByUserIdAndRelatedExchangeIdAndStatusOrderByIdDesc(userId, exchangeId,
                 TicketStatus.OPEN).isPresent();
-    }
-
-    private boolean isNewAccount(Long userId) {
-        return userRepository.findById(userId).map(this::isNewAccount).orElse(true);
     }
 
     private boolean isNewAccount(User user) {

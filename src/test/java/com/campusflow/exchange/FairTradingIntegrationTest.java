@@ -26,21 +26,16 @@ class FairTradingIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void newAccountsCanOnlyKeepTwoRequestsWaiting() throws Exception {
+    void newAccountsMayKeepManyRequestsWaiting() throws Exception {
         TestUser seller = registerVerifiedUser("Seller");
         TestUser buyer = registerVerifiedUser("Buyer");
-        request(buyer, listing(seller, "Sách giải tích 1"));
-        long second = request(buyer, listing(seller, "Sách giải tích 2"));
-        long third = listing(seller, "Sách giải tích 3");
-        mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"), Map.of("itemId", third))))
-                .andExpect(status().isConflict());
-        // Withdrawing one frees a place
-        mockMvc.perform(as(buyer, post("/api/exchange-requests/{id}/cancel", second))).andExpect(status().isOk());
-        request(buyer, third);
+        for (int i = 1; i <= 6; i++) {
+            request(buyer, listing(seller, "Sách giải tích " + i));
+        }
     }
 
     @Test
-    void cancellingAgreedDealsThreeTimesBlocksTradingUntilStaffPardon() throws Exception {
+    void strikesAreShownToTheOtherSideButNeverBlockOnTheirOwn() throws Exception {
         TestUser seller = registerVerifiedUser("Seller");
         TestUser buyer = registerVerifiedUser("Buyer");
         for (int i = 1; i <= 3; i++) {
@@ -51,17 +46,22 @@ class FairTradingIntegrationTest extends IntegrationTest {
         // The seller is not punished for the buyer's cancellations
         assertThat(jdbcTemplate.queryForObject("select count(*) from deal_strikes where user_id = ?", Integer.class,
                 seller.id())).isZero();
-        mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"), Map.of("itemId", listing(seller, "Bút chì")))))
-                .andExpect(status().isForbidden());
         mockMvc.perform(as(buyer, get("/api/users/me/trust")))
                 .andExpect(jsonPath("$.recentStrikes").value(3))
-                .andExpect(jsonPath("$.tradingBlockedUntil").isNotEmpty());
+                .andExpect(jsonPath("$.tradingBlockedUntil").isEmpty());
 
+        // The buyer can still ask, and the seller sees the record before deciding
+        long next = request(buyer, listing(seller, "Bút chì"));
+        mockMvc.perform(as(seller, get("/api/exchange-requests/{id}/counterpart-trust", next)))
+                .andExpect(jsonPath("$.recentStrikes").value(3))
+                .andExpect(jsonPath("$.cancelledAfterAccept").value(3));
+
+        // A strike recorded by mistake can be taken back
         TestUser moderator = withRole(registerVerifiedUser("Mod"), Role.MODERATOR);
         long strikeId = read(mockMvc.perform(as(moderator, get("/api/moderation/users/{id}/strikes", buyer.id())))
                 .andExpect(status().isOk())).get(0).path("id").asLong();
         mockMvc.perform(as(moderator, post("/api/moderation/strikes/{id}/pardon", strikeId))).andExpect(status().isOk());
-        request(buyer, listing(seller, "Thước kẻ"));
+        mockMvc.perform(as(buyer, get("/api/users/me/trust"))).andExpect(jsonPath("$.recentStrikes").value(2));
     }
 
     @Test

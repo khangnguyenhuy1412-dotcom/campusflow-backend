@@ -1,6 +1,7 @@
 package com.campusflow.exchange.entity;
 
 import com.campusflow.item.entity.Item;
+import com.campusflow.item.entity.ItemType;
 import com.campusflow.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -122,7 +123,36 @@ public class ExchangeRequest {
     @Column(name = "receiver_confirmed", nullable = false)
     private boolean receiverConfirmed = false;
 
-    /** When the deal was completed; the complaint window starts here. */
+    /** The receiver chose to send the item back instead of accepting it (they pay the return postage). */
+    @Column(name = "return_requested_at")
+    private Instant returnRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "return_reason", length = 30)
+    private ReturnReason returnReason;
+
+    @Column(name = "return_note", length = 500)
+    private String returnNote;
+
+    /** The receiver sent the item back (or handed it back at a meetup); the giver then confirms. */
+    @Column(name = "return_sent_at")
+    private Instant returnSentAt;
+
+    @Column(name = "return_carrier", length = 60)
+    private String returnCarrier;
+
+    @Column(name = "return_tracking_code", length = 60)
+    private String returnTrackingCode;
+
+    /** The giver says the item came back wrong or damaged: no automatic refund, staff decide. */
+    @Column(name = "return_disputed_at")
+    private Instant returnDisputedAt;
+
+    /** What the giver says is wrong with the returned item. */
+    @Column(name = "return_dispute_note", length = 500)
+    private String returnDisputeNote;
+
+    /** When the deal was completed (the receiver accepted the item). */
     @Column(name = "completed_at")
     private Instant completedAt;
 
@@ -147,9 +177,14 @@ public class ExchangeRequest {
         return agreedPrice != null ? agreedPrice : item.getPrice();
     }
 
-    /** Shipping deals, and listings that only accept prepaid buyers, must be paid online before the hand-over. */
+    /** A priced sale (money goes through CampusFlow); giveaways and swaps have nothing to pay. */
+    public boolean isPaidDeal() {
+        return item.getItemType() == ItemType.SALE;
+    }
+
+    /** Priced shipping deals, and listings that only accept prepaid buyers, must be paid online before the hand-over. */
     public boolean requiresPrepayment() {
-        return isShipping() || item.isPrepaidOnly();
+        return isPaidDeal() && (isShipping() || item.isPrepaidOnly());
     }
 
     public User getOwner() {

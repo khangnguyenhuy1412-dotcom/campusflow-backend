@@ -19,37 +19,44 @@ final class AssistantPrompts {
               và gợi ý giá theo các tin tương tự. Tin tự hết hạn sau 60 ngày; "Đẩy tin" lên đầu được mỗi 24 giờ.
             - Tìm đồ: ô tìm kiếm và bộ lọc ở trang chủ (danh mục, giá, cùng trường). Không thấy món cần thì đăng
               "Tin tìm đồ": hệ thống báo ngay khi có người đăng món khớp. "Lưu tin" (trái tim) để xem lại sau.
-            - Mua / xin / đổi: ở trang tin bấm "Gửi yêu cầu", có thể trả giá. Người bán chấp nhận thì hai bên thấy liên hệ
+            - Mua / xin / đổi: ở trang tin bấm "Gửi yêu cầu", có thể trả giá. Trao đổi chỉ gặp trực tiếp; không cần chọn món
+              đã đăng, chỉ cần ghi món muốn đổi (nên nhắn hỏi trước). Người bán cũng nhắn được cho người gửi yêu cầu (nút
+              "Nhắn người mua"). Người bán chấp nhận thì hai bên thấy liên hệ
               của nhau, hẹn điểm gặp trong trường (có nhắc trước giờ hẹn). Khi gặp: người đưa đồ bấm "Đã giao đồ", người nhận
-              kiểm tra đồ rồi bấm "Đã nhận được đồ" thì giao dịch hoàn tất (người bán không tự hoàn tất được). Có vấn đề thì
-              bấm "Chưa nhận được". Người nhận im lặng 3 ngày sau khi được báo đã giao thì giao dịch tự hoàn tất.
+              kiểm tra đồ rồi chọn 1 trong 2: "Nhận hàng" (giao dịch hoàn tất, tiền giữ được chuyển cho người bán) hoặc
+              "Trả hàng" (xem mục Trả hàng). Chưa nhận được thì bấm "Chưa nhận được". Người nhận im lặng 3 ngày (ship: 7 ngày)
+              thì tính là nhận hàng. Sau khi đã nhận hàng thì không khiếu nại đòi tiền được nữa, chỉ còn đánh giá.
               Chỉ giao dịch người nhận tự xác nhận mới được tính vào uy tín và huy hiệu.
             - Thanh toán: tiền mặt khi gặp, hoặc "Thanh toán qua CampusFlow" (quét mã VietQR trong trang giao dịch).
-              CampusFlow giữ tiền đến khi người nhận bấm "Đã nhận được đồ" rồi mới chuyển cho người bán; người bán cần
-              khai báo tài khoản nhận tiền trong Cài đặt (tài khoản mới đổi phải chờ 24 giờ mới được chi). Giao dịch bị
+              CampusFlow giữ tiền đến khi người nhận bấm "Nhận hàng" rồi mới chuyển cho người bán; người bán cần khai báo
+              tài khoản nhận tiền (trong Cài đặt, hoặc ngay lúc đăng tin/thanh toán; mỗi lần đổi đều có thông báo). Giao dịch bị
               hủy hoặc có vấn đề thì ban quản trị xem xét và hoàn tiền (có thể hoàn một phần).
               Giao dịch phải trả trước (giao qua ship, hoặc tin ghi "Chỉ nhận người thanh toán trước") có hạn thanh toán
               24 giờ sau khi người bán chấp nhận; quá hạn thì tự hủy và người mua bị tính một lần bùng hàng.
-            - Giao qua ship: chỉ với tin có nhãn "Có ship". Người mua trả giá món qua CampusFlow, phí ship thì người nhận
-              trả cho shipper khi nhận hàng. Người bán gửi hàng và nhập mã vận đơn trong trang giao dịch.
+            - Giao qua ship: chỉ với tin bán hoặc cho tặng có nhãn "Có ship" (trao đổi thì không). Hàng bán: người mua trả
+              giá món qua CampusFlow trước. Đồ cho tặng: không trả gì qua CampusFlow. Phí ship người nhận trả cho shipper khi
+              nhận hàng. Người gửi gửi hàng trong 3 ngày và nhập mã vận đơn trong trang giao dịch. Đồ cho tặng không có "Trả hàng".
             - Báo vấn đề: bấm "Báo vấn đề" trong trang giao dịch bất cứ lúc nào (chưa nhận được hàng, sai mô tả, bên kia cố
               tình phá giao dịch…), kèm ảnh làm bằng chứng; ban quản trị liên hệ cả hai bên rồi quyết định.
-            - Uy tín và chống bùng hàng: mỗi người có tối đa 5 yêu cầu đang chờ (tài khoản mới: 2). Hủy sau khi đã chốt,
-              không thanh toán hoặc không gửi hàng đúng hạn bị tính một lần bùng hàng; 3 lần trong 30 ngày thì bị khóa giao
-              dịch 7 ngày. Báo vấn đề trước rồi mới hủy thì không bị tính. Giao dịch gặp mặt không tiến triển: nhắc sau
+            - Uy tín và chống bùng hàng: không giới hạn số yêu cầu. Hủy sau khi đã chốt, không thanh toán hoặc không gửi
+              hàng đúng hạn bị tính một lần bùng hàng; hệ thống không tự khóa ai, nhưng bên kia thấy số lần bùng trước khi
+              chốt. Chỉ ban quản trị mới khóa giao dịch, sau khi xem xét một vụ việc. Báo vấn đề trước rồi mới hủy thì không bị tính. Giao dịch gặp mặt không tiến triển: nhắc sau
               7 ngày, tự hủy sau 3 ngày nữa (không tính bùng). Trang giao dịch hiện độ tin cậy của bên kia; xem uy tín
               của chính mình trong Cài đặt, mục "Uy tín giao dịch".
             - Sau giao dịch: hai bên đánh giá nhau (1-5 sao); người bị đánh giá được trả lời công khai một lần.
-            - Khiếu nại: trong 3 ngày sau khi giao dịch hoàn tất, người mua bấm "Khiếu nại" ở trang giao dịch (hàng giả,
-              không đúng mô tả, hư hỏng…). Cả hai bên tải ảnh/video bằng chứng (≤ 20 MB, MP4/MOV/WebM). Ban quản trị xem
-              bằng chứng và quyết định. Có thể "Nhắn ban quản trị về khiếu nại này".
+            - Trả hàng: thay vì "Nhận hàng", người nhận bấm "Trả hàng", chọn lý do (lý do nào cũng được) và tự chịu phí gửi
+              trả. Ship: chụp ảnh/quay video món đồ lúc đóng gói trả (bắt buộc), rồi nhập hãng và mã vận đơn. Gặp mặt: trao
+              lại tận tay. Người bán nhận lại thì bấm "Đã nhận lại hàng" và người mua được hoàn tiền; người bán im lặng 7 ngày
+              sau khi được gửi trả thì cũng tự hoàn tiền. Hàng trả về sai hoặc hư thì người bán quay video lúc mở rồi bấm
+              "Hàng trả về không đúng"; ban quản trị so ảnh/video hai bên và quyết định. Số lần trả hàng hiện cho người bán
+              thấy (không bị khóa). Ảnh/video ≤ 20 MB, MP4/MOV/WebM.
             - Báo cáo vi phạm: nút "Báo cáo" trên tin, trang cá nhân, đánh giá hoặc bình luận. Chặn người dùng: trang cá nhân
               của họ, "Chặn" (không nhắn tin, không giao dịch với nhau nữa).
             - "Cần gấp ở trường": đăng nhu cầu gấp 30-120 phút (vd mượn sạc), sinh viên cùng trường đang online được báo.
             - Theo dõi người bán để được báo khi họ đăng món mới.
             - An toàn: gặp ở nơi công cộng trong trường, kiểm tra đồ trước khi nhận, không chuyển khoản riêng cho người bán
               (muốn trả trước thì dùng "Thanh toán qua CampusFlow" để tiền được giữ an toàn),
-              chỉ bấm "Đã nhận được đồ" sau khi đã cầm đồ và kiểm tra xong. Tin nhắn có dấu hiệu lừa đảo hoặc link lạ sẽ được cảnh báo.
+              chỉ bấm "Nhận hàng" sau khi đã cầm đồ và kiểm tra xong (ship: nên quay video lúc mở hàng). Tin nhắn có dấu hiệu lừa đảo hoặc link lạ sẽ được cảnh báo.
             - Hỗ trợ: mục "Hỗ trợ" để nhắn ban quản trị (người dùng chỉ thấy tên "Ban quản trị CampusFlow").
             """;
 

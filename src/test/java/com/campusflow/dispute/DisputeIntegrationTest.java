@@ -18,7 +18,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** Two-sided evidence and complaints after a deal, e.g. about counterfeit goods. */
+/** Two-sided evidence, and the complaints opened before returns replaced them (still decided by staff). */
 class DisputeIntegrationTest extends IntegrationTest {
 
     private record Deal(TestUser seller, TestUser buyer, long requestId) {
@@ -56,7 +56,7 @@ class DisputeIntegrationTest extends IntegrationTest {
     }
 
     private void complete(Deal deal) throws Exception {
-        // The web app needs completedAt to show the 3-day complaint window
+        // Accepting the item completes the deal
         mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.completedAt").isNotEmpty());
@@ -81,21 +81,15 @@ class DisputeIntegrationTest extends IntegrationTest {
                 .andExpect(status().isConflict());
         complete(deal);
 
-        mockMvc.perform(upload(deal.buyer(), "/api/exchange-requests/{id}/evidence", deal.requestId(), mp4Bytes(2), "Video mở hộp"))
-                .andExpect(status().isCreated());
-        // Only the buyer opens complaints
-        mockMvc.perform(as(deal.seller(), withJson(post("/api/exchange-requests/{id}/dispute", deal.requestId()),
-                        Map.of("reason", "OTHER", "description", "Người bán không thể tự khiếu nại"))))
-                .andExpect(status().isForbidden());
+        // New complaints are retired (the buyer accepts or returns on receipt); an older one is still handled
         mockMvc.perform(as(deal.buyer(), withJson(post("/api/exchange-requests/{id}/dispute", deal.requestId()),
                         Map.of("reason", "COUNTERFEIT", "description", "Tai nghe là hàng nhái, không kết nối được"))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("OPEN"));
-        mockMvc.perform(as(deal.buyer(), withJson(post("/api/exchange-requests/{id}/dispute", deal.requestId()),
-                        Map.of("reason", "COUNTERFEIT", "description", "Khiếu nại lần hai"))))
                 .andExpect(status().isConflict());
-        mockMvc.perform(as(deal.seller(), get("/api/notifications")))
-                .andExpect(jsonPath("$.content[0].type").value("DISPUTE_OPENED"));
+        openLegacyComplaint(deal.requestId(), "COUNTERFEIT", "Tai nghe là hàng nhái, không kết nối được");
+        mockMvc.perform(upload(deal.buyer(), "/api/exchange-requests/{id}/evidence", deal.requestId(), mp4Bytes(2), "Video mở hộp"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(as(deal.buyer(), get("/api/exchange-requests/{id}/dispute", deal.requestId())))
+                .andExpect(jsonPath("$.status").value("OPEN"));
 
         // The seller answers once and adds more evidence while the complaint is open
         mockMvc.perform(as(deal.seller(), withJson(post("/api/exchange-requests/{id}/dispute/response", deal.requestId()),
@@ -109,7 +103,7 @@ class DisputeIntegrationTest extends IntegrationTest {
                 .path("content").get(0).path("id").asLong();
         JsonNode detail = read(mockMvc.perform(as(moderator, get("/api/moderation/disputes/{id}", disputeId))));
         assertThat(detail.path("evidence")).hasSize(2);
-        // The packing video predates the complaint; the unboxing video too (uploaded before opening it)
+        // The packing video predates the complaint
         assertThat(detail.path("evidence").get(0).path("beforeDispute").asBoolean()).isTrue();
         assertThat(detail.path("sellerResponse").asString()).contains("serial");
 
@@ -124,14 +118,10 @@ class DisputeIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void complaintWindowClosesAfterThreeDays() throws Exception {
+    void evidenceStopsOnceTheItemWasAccepted() throws Exception {
         Deal deal = acceptedDeal();
         complete(deal);
-        jdbcTemplate.update("update exchange_requests set completed_at = date_sub(now(), interval 4 day) where id = ?", deal.requestId());
 
-        mockMvc.perform(as(deal.buyer(), withJson(post("/api/exchange-requests/{id}/dispute", deal.requestId()),
-                        Map.of("reason", "DAMAGED", "description", "Màn hình bị trầy rất nhiều"))))
-                .andExpect(status().isConflict());
         mockMvc.perform(upload(deal.buyer(), "/api/exchange-requests/{id}/evidence", deal.requestId(), mp4Bytes(3), null))
                 .andExpect(status().isConflict());
 
