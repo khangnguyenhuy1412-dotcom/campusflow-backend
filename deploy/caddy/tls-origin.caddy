@@ -1,0 +1,4 @@
+# TLS_MODE=origin: HTTPS between Cloudflare and this server with a Cloudflare Origin Certificate
+# (Cloudflare > SSL/TLS > Origin Server > Create Certificate; valid 15 years, trusted only by Cloudflare).
+# Set Cloudflare SSL/TLS mode to "Full (strict)".
+tls /etc/caddy-certs/origin.pem /etc/caddy-certs/origin.key

@@ -1,0 +1,112 @@
+# Production stack on one server (AWS EC2), managed by deploy.sh. Lives in /srv/campusflow next to:
+#   .env          secrets and settings (from .env.example), created once on the server, never in Git
+#   caddy/        Caddyfile and TLS snippets (copied by the deploy pipeline)
+#   state/        active colour, image per colour, upstream.caddy (written by deploy.sh)
+#   certs/        Cloudflare Origin Certificate (origin.pem, origin.key)
+#   web/current   the frontend build (symlink to web/releases/<commit>)
+#
+# Blue-green: app-blue and app-green are the same service with different images. Caddy sends traffic
+# to exactly one of them; deploy.sh starts the idle colour with the new image, waits until it is
+# healthy, switches Caddy to it and only then stops the old one. Users see no downtime.
+name: campusflow-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    SPRING_PROFILES_ACTIVE: prod
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    STORAGE_LOCAL_ROOT: /app/uploads
+    # Caddy is the only client of the app and sets X-Forwarded-For to the real visitor IP
+    FORWARD_HEADERS_STRATEGY: native
+    JAVA_OPTS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
+  volumes:
+    - uploads:/app/uploads
+  # Two apps run side by side for about a minute during a deploy: keep each one small
+  mem_limit: 700m
+  # Longer than spring.lifecycle.timeout-per-shutdown-phase (30s), so requests in flight can finish
+  stop_grace_period: 40s
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"UP\"'"]
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 120s
+  depends_on:
+    mysql:
+      condition: service_healthy
+  logging: *logging
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: campusflow-prod-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-campusflow_db}
+      MYSQL_USER: ${DB_USER:-campusflow_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+    # Sized for a 2 GB server; not published: only the apps on the Docker network reach it
+    command:
+      - --innodb-buffer-pool-size=256M
+      - --performance-schema=OFF
+      - --max-connections=60
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    mem_limit: 600m
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  app-blue:
+    <<: *app
+    image: ${BLUE_IMAGE:-campusflow-app:unset}
+    container_name: campusflow-prod-app-blue
+    profiles: [blue]
+
+  app-green:
+    <<: *app
+    image: ${GREEN_IMAGE:-campusflow-app:unset}
+    container_name: campusflow-prod-app-green
+    profiles: [green]
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: campusflow-prod-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Your domain (e.g. campusflow.id.vn), or ":80" to test by IP before the domain is ready
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      # "origin": HTTPS with the Cloudflare Origin Certificate in certs/; "off": plain HTTP (testing)
+      TLS_MODE: ${TLS_MODE:-off}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ./state:/etc/caddy-state:ro
+      - ./certs:/etc/caddy-certs:ro
+      - ./web:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  mysql_data:
+  uploads:
+  caddy_data:
+  caddy_config:

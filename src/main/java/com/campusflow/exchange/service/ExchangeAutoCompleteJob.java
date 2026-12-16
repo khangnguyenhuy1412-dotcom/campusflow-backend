@@ -3,6 +3,7 @@ package com.campusflow.exchange.service;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ public class ExchangeAutoCompleteJob {
 
     @Scheduled(fixedDelayString = "${app.exchanges.auto-complete-check-every}",
             initialDelayString = "${app.exchanges.auto-complete-check-every}")
+    @SchedulerLock(name = "exchange-auto-complete", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void run() {
         int completed = exchangeService.completeUnanswered(Instant.now());
         if (completed > 0) {

@@ -20,6 +20,11 @@ springdoc:
     enabled: ${API_DOCS_ENABLED:false}
 
 logging:
+  # One JSON object per line (Elastic Common Schema), including the requestId from RequestIdFilter:
+  # easy to search with docker logs | jq, CloudWatch or Grafana Loki.
+  structured:
+    format:
+      console: ecs
   level:
     root: INFO
     com.campusflow: INFO
