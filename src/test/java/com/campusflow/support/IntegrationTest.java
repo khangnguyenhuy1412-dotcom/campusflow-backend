@@ -82,6 +82,16 @@ public abstract class IntegrationTest {
     public record TestUser(Long id, String email, String accessToken, String refreshToken) {
     }
 
+    /**
+     * A complaint about a completed deal as they were opened before returns replaced them; staff still
+     * answer and decide the ones that exist.
+     */
+    protected long openLegacyComplaint(long requestId, String reason, String description) {
+        jdbcTemplate.update("INSERT INTO disputes (exchange_request_id, reason, description) VALUES (?, ?, ?)",
+                requestId, reason, description);
+        return jdbcTemplate.queryForObject("SELECT id FROM disputes WHERE exchange_request_id = ?", Long.class, requestId);
+    }
+
     /** Registers a new student (unique email per call) without verifying the email. */
     protected TestUser registerUser(String name) throws Exception {
         String email = "%s.%d.%d@student.hcmus.edu.vn".formatted(

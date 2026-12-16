@@ -40,5 +40,7 @@ public enum AuditAction {
     REVIEW_THREAD_VIEWED,
     /** Staff kept a review visible but made it count less in the reputation score. */
     REVIEW_WEIGHT_REDUCED,
-    REVIEW_WEIGHT_RESTORED
+    REVIEW_WEIGHT_RESTORED,
+    /** A moderator added an internal note about a user. */
+    STAFF_NOTE_ADDED
 }

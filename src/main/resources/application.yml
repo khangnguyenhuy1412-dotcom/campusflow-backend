@@ -91,6 +91,8 @@ app:
     # Accepted meetup deals nobody moves forward: remind both sides after stale-after, cancel stale-grace later
     stale-after: 7d
     stale-grace: 3d
+    # Returns: after the buyer sent the item back, the seller confirms or disputes within this, or the buyer is refunded
+    return-confirm-window: 7d
     auto-complete-check-every: 15m
   meetups:
     # Both sides are reminded this long before a confirmed meeting
@@ -106,8 +108,9 @@ app:
   payment:
     # Where new payments go: mock (simulator, no real money) or payos (real VietQR bank transfers)
     provider: ${PAYMENT_PROVIDER:mock}
-    # Money is only transferred to a newly added or changed bank account after this long
-    payout-account-cooling-off: 24h
+    # Optional wait before money goes to a newly added or changed bank account. Off: the owner is
+    # notified of every change instead, and admins see a "changed recently" flag in the payout queue
+    payout-account-cooling-off: 0s
     # The simulator's "bank page"; turn off in production
     mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
     payos:

@@ -82,4 +82,35 @@ final class InsightPrompts {
             **Vi phạm**: strikes in the last 30 days, warnings, trading blocks, reports against them (open and total)
             **Nên kiểm tra**: what to look at before acting
             """ + RULES;
+
+    static final String PAYMENT_DIGEST = """
+            You help a CampusFlow admin review the money queue: payouts to sellers and refunds to buyers that the admin
+            transfers by hand, plus patterns computed over all payments. Risk flags: NEW_ACCOUNT, BANK_ACCOUNT_CHANGED_RECENTLY,
+            NOT_CONFIRMED_BY_BUYER (deal completed automatically), QUICK_COMPLETION (paid and completed within 30 minutes),
+            OPEN_REPORTS, LARGE_AMOUNT. Reply with:
+            **Tổng quan**: 1-2 lines on how much money is waiting and how many transfers are blocked or flagged
+            **Kiểm tra trước**: up to 6 transfers to look at first, each "thanh toán #id (giao dịch #id) – người nhận – số tiền –
+            vì sao", most important first
+            **Mẫu đáng ngờ**: shared bank accounts, the same buyer and seller paying each other repeatedly (possible fake
+            reputation or money moving between related accounts), sellers with many refunds or lost complaints, buyers with
+            many rejected complaints or many returns. Name the user ids. Say "Không thấy" when a list is empty
+            **Có thể chuyển ngay**: say whether the remaining unflagged, unblocked transfers look routine
+            Write amounts like 1.500.000 đ. Suggest checks (ask for evidence, compare names, look at the deal chat), never
+            conclude fraud.
+            """ + RULES.replace("under 160 words", "under 280 words");
+
+    static final String CASE_DIGEST = """
+            You help a CampusFlow moderator plan the day: older complaints still open, open problem reports ("Báo vấn đề"),
+            returns the seller says came back wrong (returnsDisputedBySeller: compare the buyer's packing photos with the
+            seller's unboxing photos) and open user reports, each with a priorityScore computed from money held, waiting time
+            and the history of both sides. Buyers now accept or return an item on receipt; there are no new complaints after
+            accepting. Reply with:
+            **Làm trước**: up to 6 cases in order ("khiếu nại #id" or "báo vấn đề #id", deal "giao dịch #id"), each with one line
+            on why and the first step (ask the seller to answer, ask for evidence, read the deal chat, refund, release)
+            **Liên quan nhau**: cases that involve the same seller or buyer, so they can be handled together
+            **Lưu ý về người dùng**: sellers who keep losing complaints, buyers whose complaints are often rejected and
+            buyers who return many items (buyersWithManyReturns), with ids, as things to weigh (not verdicts; suggest an
+            internal note or a reminder, never a block)
+            **Nhanh gọn**: cases that look quick to close and why
+            """ + RULES.replace("under 160 words", "under 280 words");
 }

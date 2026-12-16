@@ -233,7 +233,8 @@ public class ItemService {
                 item.setExchangePreference(trimToNull(request.exchangePreference()));
             }
             case GIVEAWAY -> {
-                item.setShippingAvailable(false);
+                // A gift can be posted; the receiver pays the courier on delivery, nothing goes through CampusFlow
+                item.setShippingAvailable(Boolean.TRUE.equals(request.shippingAvailable()));
                 item.setPrepaidOnly(false);
                 item.setPrice(BigDecimal.ZERO);
                 item.setExchangePreference(null);

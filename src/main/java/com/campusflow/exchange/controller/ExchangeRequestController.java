@@ -4,6 +4,9 @@ import com.campusflow.common.dto.PageResponse;
 import com.campusflow.common.web.CurrentUserId;
 import com.campusflow.exchange.dto.CreateExchangeRequest;
 import com.campusflow.exchange.dto.MarkShippedRequest;
+import com.campusflow.exchange.dto.ReturnDisputeRequest;
+import com.campusflow.exchange.dto.ReturnRequest;
+import com.campusflow.exchange.dto.ReturnSentRequest;
 import com.campusflow.exchange.dto.ExchangeRequestResponse;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.service.ExchangeService;
@@ -128,5 +131,33 @@ public class ExchangeRequestController {
     @PostMapping("/{id}/not-received")
     public ExchangeRequestResponse notReceived(@CurrentUserId Long userId, @PathVariable Long id) {
         return exchangeService.reportNotReceived(userId, id);
+    }
+
+    @Operation(summary = "Receiver sends the item back instead of accepting it (pays the postage); stops the automatic completion")
+    @PostMapping("/{id}/return")
+    public ExchangeRequestResponse requestReturn(@CurrentUserId Long userId, @PathVariable Long id,
+            @Valid @RequestBody ReturnRequest request) {
+        return exchangeService.requestReturn(userId, id, request.reason(), request.note());
+    }
+
+    @Operation(summary = "Receiver sent the item back: carrier and waybill for a parcel (after adding a packing photo)")
+    @PostMapping("/{id}/return/sent")
+    public ExchangeRequestResponse returnSent(@CurrentUserId Long userId, @PathVariable Long id,
+            @Valid @RequestBody(required = false) ReturnSentRequest request) {
+        ReturnSentRequest body = request == null ? new ReturnSentRequest(null, null) : request;
+        return exchangeService.markReturnSent(userId, id, body.carrier(), body.trackingCode());
+    }
+
+    @Operation(summary = "Giver says the returned item came back wrong (after adding a photo of the opened parcel); staff decide")
+    @PostMapping("/{id}/return/dispute")
+    public ExchangeRequestResponse returnDispute(@CurrentUserId Long userId, @PathVariable Long id,
+            @Valid @RequestBody ReturnDisputeRequest request) {
+        return exchangeService.disputeReturn(userId, id, request.note());
+    }
+
+    @Operation(summary = "Giver got the returned item back as it left; the receiver is refunded")
+    @PostMapping("/{id}/return/received")
+    public ExchangeRequestResponse returnReceived(@CurrentUserId Long userId, @PathVariable Long id) {
+        return exchangeService.confirmReturnReceived(userId, id);
     }
 }

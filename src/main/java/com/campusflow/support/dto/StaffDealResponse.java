@@ -1,6 +1,7 @@
 package com.campusflow.support.dto;
 
 import com.campusflow.exchange.dto.ContactInfo;
+import com.campusflow.exchange.dto.ExchangeRequestResponse;
 import com.campusflow.exchange.entity.DeliveryMethod;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
@@ -38,6 +39,7 @@ public record StaffDealResponse(
         Instant deliveredAt,
         boolean receiverObjected,
         boolean receiverConfirmed,
+        ExchangeRequestResponse.ReturnInfo itemReturn,
         Instant completedAt,
         Instant createdAt,
         List<PaymentLine> payments,
@@ -80,6 +82,7 @@ public record StaffDealResponse(
                 deal.getDeliveredAt(),
                 deal.isReceiverObjected(),
                 deal.isReceiverConfirmed(),
+                ExchangeRequestResponse.ReturnInfo.from(deal),
                 deal.getCompletedAt(),
                 deal.getCreatedAt(),
                 payments.stream().map(PaymentLine::from).toList(),

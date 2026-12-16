@@ -35,12 +35,20 @@ public enum ExchangeEventType {
     /** Staff ended a disputed deal for the buyer: cancelled, a held payment is refunded. */
     STAFF_CANCELLED,
     /** Staff ended a disputed deal for the seller: completed, a held payment is released. */
-    STAFF_COMPLETED;
+    STAFF_COMPLETED,
+    /** The receiver chose to send the item back instead of accepting it. */
+    RETURN_REQUESTED,
+    /** The receiver sent the item back (or handed it back); the giver has to confirm. */
+    RETURN_SENT,
+    /** The giver says the item came back wrong or damaged; staff decide. */
+    RETURN_DISPUTED,
+    /** The giver got the item back (or did not answer in time): cancelled, the buyer is refunded. */
+    RETURNED;
 
     /** The deal ended without the item changing hands; money held for it goes back to the buyer. */
     public boolean endsWithoutHandover() {
         return this == CANCELLED || this == AUTO_CANCELLED || this == ITEM_REMOVED || this == SHIP_OVERDUE
-                || this == STAFF_CANCELLED || this == PAYMENT_OVERDUE || this == STALE_CANCELLED;
+                || this == STAFF_CANCELLED || this == PAYMENT_OVERDUE || this == STALE_CANCELLED || this == RETURNED;
     }
 
     /** The deal completed; money held for it goes to the seller. */
