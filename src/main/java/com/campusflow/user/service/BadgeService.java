@@ -7,7 +7,7 @@ import com.campusflow.item.entity.ItemType;
 import com.campusflow.user.dto.BadgeResponse;
 import com.campusflow.user.entity.User;
 import com.campusflow.user.repository.UserRepository;
-import java.math.BigDecimal;
+import com.campusflow.review.repository.ReviewRepository;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,16 +29,17 @@ public class BadgeService {
     static final int GENEROUS_PARTNERS = 2;
     static final int TRUSTED_DEALS = 5;
     static final int TRUSTED_PARTNERS = 3;
-    static final int TRUSTED_REVIEWS = 3;
-    static final BigDecimal TRUSTED_RATING = new BigDecimal("4.5");
+    static final int TRUSTED_REVIEWERS = 3;
+    static final double TRUSTED_RATING = 4.5;
     static final int ECO_ITEMS = 10;
 
+    private final ReviewRepository reviews;
     private final UserRepository userRepository;
     private final ExchangeRequestRepository exchangeRepository;
 
     @Transactional(readOnly = true)
     public List<BadgeResponse> badgesOf(Long userId) {
-        User user = userRepository.findById(userId).filter(User::isActive)
+        userRepository.findById(userId).filter(User::isActive)
                 .orElseThrow(() -> ApiException.notFound("User not found"));
         List<VerifiedDeal> deals = exchangeRepository.findVerifiedDeals(userId);
 
@@ -49,16 +50,17 @@ public class BadgeService {
         for (VerifiedDeal deal : deals) {
             boolean asOwner = deal.getOwnerId().equals(userId);
             partners.add(asOwner ? deal.getRequesterId() : deal.getOwnerId());
-            if (asOwner) {
+            if (asOwner || deal.getOfferedItemId() != null) {
                 handedOn++;
-                if (deal.getItemType() == ItemType.GIVEAWAY) {
-                    gifts++;
-                    giftReceivers.add(deal.getRequesterId());
-                }
+            }
+            if (asOwner && deal.getItemType() == ItemType.GIVEAWAY) {
+                gifts++;
+                giftReceivers.add(deal.getRequesterId());
             }
         }
-        BigDecimal rating = user.getReputationScore();
-        boolean goodRating = rating != null && user.getReviewCount() >= TRUSTED_REVIEWS && rating.compareTo(TRUSTED_RATING) >= 0;
+        var rating = reviews.verifiedRating(userId);
+        boolean goodRating = rating.getReviewers() >= TRUSTED_REVIEWERS
+                && rating.getAverage() != null && rating.getAverage() >= TRUSTED_RATING;
 
         return List.of(
                 badge("FIRST_DEAL", "Giao dịch đầu tiên", "Hoàn tất 1 giao dịch được người nhận xác nhận",
@@ -67,8 +69,8 @@ public class BadgeService {
                         "Tặng miễn phí ít nhất " + GENEROUS_GIFTS + " món cho " + GENEROUS_PARTNERS + " người khác nhau trở lên",
                         gifts, GENEROUS_GIFTS, giftReceivers.size() >= GENEROUS_PARTNERS),
                 badge("TRUSTED_TRADER", "Giao dịch chuẩn",
-                        "Ít nhất " + TRUSTED_DEALS + " giao dịch với " + TRUSTED_PARTNERS + " người khác nhau, đánh giá từ "
-                                + TRUSTED_RATING + "★ (tối thiểu " + TRUSTED_REVIEWS + " đánh giá)",
+                        "Ít nhất " + TRUSTED_DEALS + " giao dịch đã xác minh với " + TRUSTED_PARTNERS + " người khác nhau, đánh giá từ "
+                                + TRUSTED_RATING + "★ từ ít nhất " + TRUSTED_REVIEWERS + " người đánh giá qua giao dịch đã xác minh",
                         deals.size(), TRUSTED_DEALS, partners.size() >= TRUSTED_PARTNERS && goodRating),
                 badge("ECO_HERO", "Chiến binh xanh", "Trao lại " + ECO_ITEMS + " món đồ cũ cho người khác dùng tiếp",
                         handedOn, ECO_ITEMS, true));

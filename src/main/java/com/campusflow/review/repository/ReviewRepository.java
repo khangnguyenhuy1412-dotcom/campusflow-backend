@@ -21,6 +21,20 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @EntityGraph(attributePaths = {"reviewer", "exchangeRequest", "exchangeRequest.item"})
     Page<Review> findByRevieweeIdAndHiddenFalse(Long revieweeId, Pageable pageable);
 
+    /** The badge uses independent, verified feedback. The public rating still includes all visible reviews. */
+    @Query("""
+            select count(distinct r.reviewer.id) as reviewers, avg(r.rating) as average
+            from Review r
+            where r.reviewee.id = :userId and r.hidden = false and r.exchangeRequest.handoverVerified = true
+              and r.exchangeRequest.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
+            """)
+    VerifiedRating verifiedRating(@Param("userId") Long userId);
+
+    interface VerifiedRating {
+        long getReviewers();
+        Double getAverage();
+    }
+
     /** Hidden reviews do not count towards the reputation score. */
     @Query("""
             select new com.campusflow.review.repository.RatingStats(avg(r.rating), count(r))

@@ -93,7 +93,7 @@ public class PaymentService {
      */
     @Transactional
     public PaymentResponse start(Long userId, Long exchangeRequestId) {
-        ExchangeRequest exchange = exchangeRepository.findWithDetailsById(exchangeRequestId)
+        ExchangeRequest exchange = exchangeRepository.lockForPayment(exchangeRequestId)
                 .filter(found -> found.isParticipant(userId))
                 .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
         if (!exchange.isRequester(userId)) {
