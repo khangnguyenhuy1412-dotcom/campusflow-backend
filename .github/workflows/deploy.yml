@@ -125,12 +125,13 @@ jobs:
           # shellcheck disable=SC2029 # IMAGE and GHCR_USER are meant to expand here, on the runner
           printf '%s' "$GHCR_TOKEN" | ssh "$TARGET" "GHCR_USER='$GHCR_USER' /srv/campusflow/deploy.sh deploy '$IMAGE'"
 
+      # Only the API: "/" belongs to the frontend repo (its own deploy checks it), and on a fresh server the
+      # frontend may not be deployed yet
       - name: Smoke test through Cloudflare
         id: smoke
         if: vars.PUBLIC_URL != ''
         run: |
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "${{ vars.PUBLIC_URL }}/api/categories"
-          curl -fsS --retry 3 --retry-delay 3 --retry-all-errors -o /dev/null "${{ vars.PUBLIC_URL }}/"
           echo "Smoke test passed"
 
       - name: Roll back on a failed smoke test
