@@ -78,4 +78,54 @@ class BadgesIntegrationTest extends IntegrationTest {
         assertThat(generous.path("earned").asBoolean()).isFalse();
         mockMvc.perform(get("/api/users/{id}/badges", 999_999_999L)).andExpect(status().isNotFound());
     }
+
+    @Test
+    void onlyVerifiedFeedbackFromThreePeopleUnlocksTrust() throws Exception {
+        TestUser owner = registerVerifiedUser("Owner");
+        TestUser a = registerVerifiedUser("First");
+        TestUser b = registerVerifiedUser("Second");
+        TestUser c = registerVerifiedUser("Third");
+        for (TestUser reviewer : new TestUser[]{a, b, a}) {
+            review(reviewer, giveAway(owner, reviewer, true));
+        }
+        giveAway(owner, c, true);
+        long verified = giveAway(owner, c, true);
+        review(c, giveAway(owner, c, false));
+        assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isFalse();
+        review(c, verified);
+        assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isTrue();
+        JsonNode profile = read(mockMvc.perform(get("/api/users/{id}", owner.id())));
+        assertThat(profile.path("reviewCount").asInt()).isEqualTo(5);
+    }
+
+    private void review(TestUser reviewer, long requestId) throws Exception {
+        mockMvc.perform(as(reviewer, withJson(post("/api/exchange-requests/{id}/reviews", requestId),
+                Map.of("rating", 5, "comment", "Rất nhiệt tình")))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void bothStudentsHandOnAnItemInABarter() throws Exception {
+        TestUser giver = registerVerifiedUser("Owner");
+        TestUser receiver = registerVerifiedUser("Requester");
+        long first = barterItem(giver);
+        long second = barterItem(receiver);
+        long id = read(mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests"),
+                Map.of("itemId", first, "offeredItemId", second)))).andExpect(status().isCreated())).path("id").asLong();
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/accept", id))).andExpect(status().isOk());
+        String code = read(mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/handover-code", id))))
+                .path("code").asString();
+        mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests/{id}/confirm-handover", id),
+                Map.of("code", code)))).andExpect(status().isOk());
+        for (TestUser student : new TestUser[]{giver, receiver}) {
+            assertThat(badge(student, "ECO_HERO").path("progress").asInt()).isEqualTo(1);
+            assertThat(badge(student, "GENEROUS_GIVER").path("progress").asInt()).isZero();
+        }
+    }
+
+    private long barterItem(TestUser owner) throws Exception {
+        return read(mockMvc.perform(as(owner, withJson(post("/api/items"), Map.of(
+                "categoryId", 1, "title", "Trao đổi giáo trình", "description", "Sách đã qua sử dụng",
+                "exchangePreference", "Giáo trình", "itemType", "EXCHANGE", "condition", "USED"))))
+                .andExpect(status().isCreated())).path("id").asLong();
+    }
 }

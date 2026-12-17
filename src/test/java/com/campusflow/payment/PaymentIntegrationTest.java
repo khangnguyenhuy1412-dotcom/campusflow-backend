@@ -77,7 +77,15 @@ class PaymentIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.payer").value(false));
 
         mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/complete", deal.requestId())))
-                .andExpect(status().isOk());
+                .andExpect(status().isConflict());
+        mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
+                .andExpect(jsonPath("$.status").value("PAID"));
+        String code = read(mockMvc.perform(as(deal.seller(),
+                post("/api/exchange-requests/{id}/handover-code", deal.requestId())))
+                .andExpect(status().isOk())).path("code").asString();
+        mockMvc.perform(as(deal.buyer(), withJson(post("/api/exchange-requests/{id}/confirm-handover", deal.requestId()),
+                Map.of("code", code)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.handoverVerified").value(true));
         mockMvc.perform(as(deal.buyer(), get("/api/users/me/payments")))
                 .andExpect(jsonPath("$.content[0].status").value("SETTLED"))
                 .andExpect(jsonPath("$.content[0].payer").value(true));

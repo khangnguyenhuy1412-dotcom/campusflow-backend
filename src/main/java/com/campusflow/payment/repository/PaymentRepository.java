@@ -3,6 +3,8 @@ package com.campusflow.payment.repository;
 import com.campusflow.payment.entity.Payment;
 import com.campusflow.payment.entity.PaymentStatus;
 import java.time.Instant;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @EntityGraph(attributePaths = {"payer", "payee"})
     List<Payment> findByExchangeRequestIdOrderByIdDesc(Long exchangeRequestId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Payment> findByExchangeRequestIdAndStatusIn(Long exchangeRequestId, Collection<PaymentStatus> statuses);
 
     @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
