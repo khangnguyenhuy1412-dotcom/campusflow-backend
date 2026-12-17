@@ -62,6 +62,21 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
 
     long countByItemOwnerIdAndStatus(Long ownerId, ExchangeStatus status);
 
+    @Query("""
+            select count(e) as deals,
+                   count(case when e.item.owner.id = :userId and e.item.itemType = com.campusflow.item.entity.ItemType.GIVEAWAY
+                              then 1 else null end) as gifts
+            from ExchangeRequest e
+            where e.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED and e.handoverVerified = true
+              and (e.item.owner.id = :userId or e.requester.id = :userId)
+            """)
+    VerifiedCounts verifiedCounts(@Param("userId") Long userId);
+
+    interface VerifiedCounts {
+        long getDeals();
+        long getGifts();
+    }
+
     /** Completed deals of a user that were confirmed with the meetup code (used for badges). */
     @Query("""
             select e.item.owner.id as ownerId, e.requester.id as requesterId, e.item.itemType as itemType,

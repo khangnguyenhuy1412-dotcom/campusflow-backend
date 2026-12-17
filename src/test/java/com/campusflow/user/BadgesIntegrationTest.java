@@ -95,6 +95,8 @@ class BadgesIntegrationTest extends IntegrationTest {
         review(c, verified);
         assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isTrue();
         JsonNode profile = read(mockMvc.perform(get("/api/users/{id}", owner.id())));
+        assertThat(profile.path("verifiedDeals").asInt()).isEqualTo(5);
+        assertThat(profile.path("giftsGiven").asInt()).isEqualTo(5);
         assertThat(profile.path("reviewCount").asInt()).isEqualTo(5);
     }
 

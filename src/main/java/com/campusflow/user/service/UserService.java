@@ -1,6 +1,7 @@
 package com.campusflow.user.service;
 
 import com.campusflow.common.exception.ApiException;
+import com.campusflow.exchange.repository.ExchangeRequestRepository;
 import com.campusflow.storage.FileStorage;
 import com.campusflow.storage.ImageProcessor;
 import com.campusflow.storage.ImageProcessor.ProcessedImage;
@@ -24,6 +25,7 @@ public class UserService {
 
     private static final int AVATAR_SIZE = 400;
 
+    private final ExchangeRequestRepository exchangeRepository;
     private final UserFollowRepository followRepository;
     private final UserRepository userRepository;
     private final ImageProcessor imageProcessor;
@@ -37,7 +39,32 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PublicProfileResponse getPublicProfile(Long id) {
-        return PublicProfileResponse.from(getActiveUser(id), followRepository.countByIdFollowedId(id));
+        User user = getActiveUser(id);
+        var counts = exchangeRepository.verifiedCounts(id);
+        return PublicProfileResponse.from(user, followRepository.countByIdFollowedId(id),
+                counts.getDeals(), counts.getGifts());
+    }
+
+    @Transactional
+    public void updateBio(Long userId, String bio) {
+        getActiveUser(userId).setBio(blankToNull(bio));
+    }
+
+    @Transactional
+    public void updateCover(Long userId, MultipartFile file) {
+        User user = getActiveUser(userId);
+        String oldUrl = user.getCoverUrl();
+        if (file == null) {
+            user.setCoverUrl(null);
+        } else {
+            ProcessedImage cover = imageProcessor.processSingle(file, 1600);
+            String url = fileStorage.store("covers", cover.content(), cover.extension());
+            storedFileCleanup.deleteOnRollback(List.of(url));
+            user.setCoverUrl(url);
+        }
+        if (oldUrl != null) {
+            storedFileCleanup.deleteAfterCommit(List.of(oldUrl));
+        }
     }
 
     @Transactional

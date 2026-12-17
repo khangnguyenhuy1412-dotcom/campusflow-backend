@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,11 +20,23 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     @EntityGraph(attributePaths = {"item", "buyer", "seller"})
     Optional<Conversation> findByItemIdAndBuyerId(Long itemId, Long buyerId);
 
+    // Either participant can open the same pair concurrently. Never reset the existing thread.
+    @Modifying
+    @Query(value = """
+            insert into conversations (direct_pair, buyer_id, seller_id, created_at)
+            values (:pair, :initiator, :recipient, CURRENT_TIMESTAMP)
+            on duplicate key update id = id
+            """, nativeQuery = true)
+    void openDirect(@Param("pair") String pair, @Param("initiator") Long initiator, @Param("recipient") Long recipient);
+
+    @Query(value = "select * from conversations where direct_pair = :pair for update", nativeQuery = true)
+    Conversation findDirect(@Param("pair") String pair);
+
     /** The user's conversations, most recently active first. */
     @EntityGraph(attributePaths = {"item", "buyer", "seller"})
     @Query("""
             select c from Conversation c
-            where c.buyer.id = :userId or c.seller.id = :userId
+            where c.buyer.id = :userId or (c.seller.id = :userId and (c.item is not null or c.lastMessageAt is not null))
             order by coalesce(c.lastMessageAt, c.createdAt) desc, c.id desc
             """)
     Page<Conversation> findForUser(@Param("userId") Long userId, Pageable pageable);

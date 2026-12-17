@@ -1,6 +1,7 @@
 package com.campusflow.user.dto;
 
 import com.campusflow.user.entity.User;
+import com.campusflow.user.entity.Role;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -14,9 +15,14 @@ public record PublicProfileResponse(
         int reviewCount,
         boolean verified,
         Instant joinedAt,
-        long followerCount) {
+        long followerCount,
+        String bio,
+        String coverUrl,
+        long verifiedDeals,
+        long giftsGiven,
+        boolean acceptsDirectChat) {
 
-    public static PublicProfileResponse from(User user, long followerCount) {
+    public static PublicProfileResponse from(User user, long followerCount, long verifiedDeals, long giftsGiven) {
         return new PublicProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -26,6 +32,11 @@ public record PublicProfileResponse(
                 user.getReviewCount(),
                 user.isVerified(),
                 user.getCreatedAt(),
-                followerCount);
+                followerCount,
+                user.getBio(),
+                user.getCoverUrl(),
+                verifiedDeals,
+                giftsGiven,
+                user.isVerified() && user.getRoles().stream().noneMatch(role -> Role.ADMIN.equals(role.getName())));
     }
 }

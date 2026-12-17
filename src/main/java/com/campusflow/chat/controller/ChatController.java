@@ -47,6 +47,13 @@ public class ChatController {
         return chatService.start(userId, request.itemId());
     }
 
+    @Operation(summary = "Open a direct conversation with another student")
+    @RateLimit(policy = RateLimitPolicy.CHAT_MESSAGE, key = RateLimit.Key.USER)
+    @PostMapping("/direct/{otherId}")
+    public ConversationResponse direct(@CurrentUserId Long userId, @PathVariable Long otherId) {
+        return chatService.direct(userId, otherId);
+    }
+
     @Operation(summary = "Your conversations, most recently active first, with unread counts")
     @GetMapping
     public PageResponse<ConversationResponse> list(@CurrentUserId Long userId,
