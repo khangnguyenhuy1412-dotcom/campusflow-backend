@@ -25,6 +25,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByOrderCode(Long orderCode);
 
     boolean existsByOrderCode(Long orderCode);
+    @Query("""
+            select count(distinct p.exchangeRequest.id) from Payment p
+            where p.status = com.campusflow.payment.entity.PaymentStatus.SETTLED
+              and p.exchangeRequest.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
+              and p.exchangeRequest.receiverConfirmed = true
+              and (p.payer.id = :userId or p.payee.id = :userId)
+            """)
+    long countVerifiedSettlements(@Param("userId") Long userId);
 
     /** Newest attempt first. */
     @EntityGraph(attributePaths = {"payer", "payee"})

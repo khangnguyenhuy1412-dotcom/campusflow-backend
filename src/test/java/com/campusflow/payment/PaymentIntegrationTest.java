@@ -89,6 +89,19 @@ class PaymentIntegrationTest extends IntegrationTest {
         mockMvc.perform(as(deal.buyer(), get("/api/users/me/payments")))
                 .andExpect(jsonPath("$.content[0].status").value("SETTLED"))
                 .andExpect(jsonPath("$.content[0].payer").value(true));
+        assertSettledProgress(deal.buyer(), 1);
+        assertSettledProgress(deal.seller(), 1);
+    }
+
+    private void assertSettledProgress(TestUser user, int count) throws Exception {
+        JsonNode badges = read(mockMvc.perform(as(user, get("/api/users/me/badges"))).andExpect(status().isOk()));
+        for (JsonNode badge : badges) {
+            if ("SAFE_TRADE".equals(badge.path("code").asString())) {
+                assertThat(badge.path("progress").asInt(-1)).isEqualTo(count);
+                return;
+            }
+        }
+        throw new AssertionError("Missing SAFE_TRADE badge");
     }
 
     @Test
