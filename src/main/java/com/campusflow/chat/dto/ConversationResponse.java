@@ -23,7 +23,7 @@ public record ConversationResponse(
     public static ConversationResponse from(Conversation conversation, Long viewerId, long unreadCount) {
         return new ConversationResponse(
                 conversation.getId(),
-                ChatItemResponse.from(conversation.getItem()),
+                conversation.getItem() == null ? null : ChatItemResponse.from(conversation.getItem()),
                 UserSummaryResponse.from(conversation.counterpartOf(viewerId)),
                 conversation.getBuyer().getId().equals(viewerId),
                 conversation.getLastMessagePreview(),

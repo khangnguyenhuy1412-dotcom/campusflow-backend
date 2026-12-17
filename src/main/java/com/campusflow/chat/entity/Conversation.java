@@ -20,7 +20,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
- * A chat between a buyer and the item's owner (seller) about one item.
+ * In direct chats buyer/seller are the initiator and recipient, without any listing.
  * Deliberately not versioned: two people writing at once must both succeed,
  * and the "last message" fields are only a display summary.
  */
@@ -37,9 +37,12 @@ public class Conversation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "item_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "item_id")
     private Item item;
+
+    @Column(name = "direct_pair", length = 41)
+    private String directPair;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "buyer_id", nullable = false)

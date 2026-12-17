@@ -18,6 +18,7 @@ import com.campusflow.item.entity.ItemStatus;
 import com.campusflow.item.repository.ItemRepository;
 import com.campusflow.storage.AttachmentProcessor;
 import com.campusflow.storage.StoredAttachment;
+import com.campusflow.user.entity.Role;
 import com.campusflow.user.repository.UserRepository;
 import com.campusflow.chat.dto.CounterpartSafetyResponse;
 import com.campusflow.exchange.entity.ExchangeRequest;
@@ -66,6 +67,33 @@ public class ChatService {
     private final AttachmentProcessor attachmentProcessor;
     private final ChatSafety chatSafety;
     private final ExchangeRequestRepository exchangeRepository;
+
+    @Transactional
+    public ConversationResponse direct(Long userId, Long otherId) {
+        if (userId.equals(otherId)) {
+            throw ApiException.badRequest("Bạn không thể tự nhắn tin cho mình.");
+        }
+        requireDirectRecipient(otherId);
+        blockService.requireNoBlock(userId, otherId);
+        String pair = Math.min(userId, otherId) + ":" + Math.max(userId, otherId);
+        conversationRepository.openDirect(pair, userId, otherId);
+        return toResponse(conversationRepository.findDirect(pair), userId);
+    }
+
+    private void requireDirectRecipient(Long otherId) {
+        userRepository.findById(otherId)
+                .filter(user -> user.isActive() && user.isVerified()
+                        && user.getRoles().stream().noneMatch(role -> Role.ADMIN.equals(role.getName())))
+                .orElseThrow(() -> ApiException.notFound("Tài khoản này hiện không nhận tin nhắn trực tiếp."));
+    }
+
+    private void requireCanSend(Long userId, Conversation conversation) {
+        Long otherId = conversation.counterpartOf(userId).getId();
+        blockService.requireNoBlock(userId, otherId);
+        if (conversation.getItem() == null) {
+            requireDirectRecipient(otherId);
+        }
+    }
 
     /** Opens the buyer's conversation about an item, creating it on first contact. */
     @Transactional
@@ -137,7 +165,7 @@ public class ChatService {
     @Transactional
     public MessageResponse send(Long userId, Long conversationId, String content) {
         Conversation conversation = loadAsParticipant(userId, conversationId);
-        blockService.requireNoBlock(userId, conversation.counterpartOf(userId).getId());
+        requireCanSend(userId, conversation);
         String text = content.strip();
         if (text.isEmpty()) {
             throw ApiException.badRequest("Message must not be empty");
@@ -149,7 +177,7 @@ public class ChatService {
     @Transactional
     public MessageResponse sendAttachment(Long userId, Long conversationId, MultipartFile file, String caption) {
         Conversation conversation = loadAsParticipant(userId, conversationId);
-        blockService.requireNoBlock(userId, conversation.counterpartOf(userId).getId());
+        requireCanSend(userId, conversation);
         String text = caption == null ? "" : caption.strip();
         if (text.length() > MAX_TEXT_LENGTH) {
             throw ApiException.badRequest("Caption can be at most " + MAX_TEXT_LENGTH + " characters");

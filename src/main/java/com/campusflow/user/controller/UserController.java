@@ -12,6 +12,8 @@ import com.campusflow.ratelimit.RateLimitPolicy;
 import com.campusflow.review.dto.ReviewResponse;
 import com.campusflow.review.service.ReviewService;
 import com.campusflow.user.dto.NotificationSettingsRequest;
+import com.campusflow.user.dto.BioRequest;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import com.campusflow.user.dto.PublicProfileResponse;
 import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
@@ -72,6 +74,25 @@ public class UserController {
     @PostMapping(path = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public UserResponse updateAvatar(@CurrentUserId Long userId, @RequestParam("file") MultipartFile file) {
         return userService.updateAvatar(userId, file);
+    }
+
+    @PutMapping("/me/bio")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateBio(@CurrentUserId Long userId, @Valid @RequestBody BioRequest request) {
+        userService.updateBio(userId, request.bio());
+    }
+
+    @RateLimit(policy = RateLimitPolicy.UPLOAD, key = RateLimit.Key.USER)
+    @PostMapping(path = "/me/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateCover(@CurrentUserId Long userId, @RequestParam("file") MultipartFile file) {
+        userService.updateCover(userId, file);
+    }
+
+    @DeleteMapping("/me/cover")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetCover(@CurrentUserId Long userId) {
+        userService.updateCover(userId, null);
     }
 
     @Operation(summary = "Change your password; logs out other sessions")

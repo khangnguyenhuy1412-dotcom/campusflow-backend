@@ -1,6 +1,7 @@
 package com.campusflow.user.dto;
 
 import com.campusflow.user.entity.User;
+import com.campusflow.user.entity.Role;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -15,7 +16,12 @@ public record PublicProfileResponse(
         boolean verified,
         Instant joinedAt,
         long followerCount,
-        ReviewBreakdown reviewBreakdown) {
+        ReviewBreakdown reviewBreakdown,
+        String bio,
+        String coverUrl,
+        long verifiedDeals,
+        long giftsGiven,
+        boolean acceptsDirectChat) {
 
     /**
      * How the visible reviews were verified. Deals paid through CampusFlow count fully in the score,
@@ -25,7 +31,8 @@ public record PublicProfileResponse(
         public static final ReviewBreakdown EMPTY = new ReviewBreakdown(0, 0, 0);
     }
 
-    public static PublicProfileResponse from(User user, long followerCount, ReviewBreakdown reviewBreakdown) {
+    public static PublicProfileResponse from(User user, long followerCount, ReviewBreakdown reviewBreakdown,
+            long verifiedDeals, long giftsGiven) {
         return new PublicProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -36,6 +43,11 @@ public record PublicProfileResponse(
                 user.isVerified(),
                 user.getCreatedAt(),
                 followerCount,
-                reviewBreakdown);
+                reviewBreakdown,
+                user.getBio(),
+                user.getCoverUrl(),
+                verifiedDeals,
+                giftsGiven,
+                user.isVerified() && user.getRoles().stream().noneMatch(role -> Role.ADMIN.equals(role.getName())));
     }
 }
