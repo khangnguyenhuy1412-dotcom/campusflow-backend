@@ -21,6 +21,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
     Optional<Payment> findByTxnRef(String txnRef);
 
+    @Query("""
+            select count(distinct p.exchangeRequest.id) from Payment p
+            where p.status = com.campusflow.payment.entity.PaymentStatus.SETTLED
+              and p.exchangeRequest.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
+              and p.exchangeRequest.handoverVerified = true
+              and (p.payer.id = :userId or p.payee.id = :userId)
+            """)
+    long countVerifiedSettlements(@Param("userId") Long userId);
+
     /** Newest attempt first. */
     @EntityGraph(attributePaths = {"payer", "payee"})
     List<Payment> findByExchangeRequestIdOrderByIdDesc(Long exchangeRequestId);

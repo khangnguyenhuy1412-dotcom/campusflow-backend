@@ -19,6 +19,7 @@ import com.campusflow.user.dto.UpdateProfileRequest;
 import com.campusflow.user.dto.UserResponse;
 import com.campusflow.user.dto.UserStatsResponse;
 import com.campusflow.user.dto.BadgeResponse;
+import com.campusflow.user.dto.BadgePinsRequest;
 import com.campusflow.user.service.BadgeService;
 import com.campusflow.user.service.UserService;
 import com.campusflow.user.service.UserStatsService;
@@ -125,7 +126,19 @@ public class UserController {
         return itemService.listMine(userId, status, page, size);
     }
 
-    @Operation(summary = "Reputation badges with progress (public); only QR-confirmed deals count")
+    @Operation(summary = "Your badges with private progress for each condition")
+    @GetMapping("/me/badges")
+    public List<BadgeResponse> myBadges(@CurrentUserId Long userId) {
+        return badgeService.myBadges(userId);
+    }
+
+    @Operation(summary = "Choose up to three earned badges in display order")
+    @PutMapping("/me/badges/pins")
+    public List<BadgeResponse> pinBadges(@CurrentUserId Long userId, @Valid @RequestBody BadgePinsRequest request) {
+        return badgeService.pinBadges(userId, request.codes());
+    }
+
+    @Operation(summary = "Public collection of earned badges")
     @GetMapping("/{id}/badges")
     public List<BadgeResponse> badges(@PathVariable Long id) {
         return badgeService.badgesOf(id);

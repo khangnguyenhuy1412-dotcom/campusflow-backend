@@ -80,7 +80,7 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
     /** Completed deals of a user that were confirmed with the meetup code (used for badges). */
     @Query("""
             select e.item.owner.id as ownerId, e.requester.id as requesterId, e.item.itemType as itemType,
-                   e.offeredItem.id as offeredItemId
+                   e.offeredItem.id as offeredItemId, e.item.category.slug as categorySlug
             from ExchangeRequest e
             where e.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED and e.handoverVerified = true
               and (e.item.owner.id = :userId or e.requester.id = :userId)
@@ -93,6 +93,8 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
         Long getRequesterId();
 
         Long getOfferedItemId();
+
+        String getCategorySlug();
 
         com.campusflow.item.entity.ItemType getItemType();
     }

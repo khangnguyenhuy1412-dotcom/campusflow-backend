@@ -22,7 +22,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     /** The badge uses independent, verified feedback. The public rating still includes all visible reviews. */
     @Query("""
-            select count(distinct r.reviewer.id) as reviewers, avg(r.rating) as average
+            select count(distinct r.reviewer.id) as reviewers, count(r) as total, avg(r.rating) as average
             from Review r
             where r.reviewee.id = :userId and r.hidden = false and r.exchangeRequest.handoverVerified = true
               and r.exchangeRequest.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
@@ -31,6 +31,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     interface VerifiedRating {
         long getReviewers();
+        long getTotal();
         Double getAverage();
     }
 

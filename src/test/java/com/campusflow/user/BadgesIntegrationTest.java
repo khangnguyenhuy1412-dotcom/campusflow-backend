@@ -3,9 +3,11 @@ package com.campusflow.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.campusflow.support.IntegrationTest;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -32,7 +34,7 @@ class BadgesIntegrationTest extends IntegrationTest {
     }
 
     private JsonNode badge(TestUser user, String code) throws Exception {
-        JsonNode badges = read(mockMvc.perform(get("/api/users/{id}/badges", user.id())).andExpect(status().isOk()));
+        JsonNode badges = read(mockMvc.perform(as(user, get("/api/users/me/badges"))).andExpect(status().isOk()));
         for (JsonNode badge : badges) {
             if (badge.path("code").asString().equals(code)) {
                 return badge;
@@ -92,12 +94,55 @@ class BadgesIntegrationTest extends IntegrationTest {
         long verified = giveAway(owner, c, true);
         review(c, giveAway(owner, c, false));
         assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isFalse();
+        JsonNode criteria = badge(owner, "TRUSTED_TRADER").path("conditions");
+        assertThat(criteria.get(0).path("value").asInt()).isEqualTo(5);
+        assertThat(criteria.get(2).path("value").asInt()).isEqualTo(2);
+        assertThat(badge(owner, "STUDY_SUPPORTER").path("earned").asBoolean()).isTrue();
+        assertThat(badge(owner, "COMMUNITY_CONNECTOR").path("progress").asInt()).isEqualTo(3);
         review(c, verified);
+        assertThat(badge(owner, "TRUSTED_MEMBER").path("progress").asInt()).isEqualTo(4);
         assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isTrue();
         JsonNode profile = read(mockMvc.perform(get("/api/users/{id}", owner.id())));
         assertThat(profile.path("verifiedDeals").asInt()).isEqualTo(5);
         assertThat(profile.path("giftsGiven").asInt()).isEqualTo(5);
         assertThat(profile.path("reviewCount").asInt()).isEqualTo(5);
+        mockMvc.perform(as(owner, withJson(put("/api/users/me/badges/pins"),
+                Map.of("codes", List.of("TRUSTED_TRADER", "FIRST_DEAL", "GREEN_SEED"))))).andExpect(status().isOk());
+        jdbcTemplate.update("UPDATE reviews SET hidden = true WHERE exchange_request_id = ?", verified);
+        assertThat(badge(owner, "TRUSTED_TRADER").path("earned").asBoolean()).isFalse();
+        assertThat(badge(owner, "TRUSTED_TRADER").path("pinOrder").asInt(0)).isZero();
+        for (JsonNode earned : read(mockMvc.perform(get("/api/users/{id}/badges", owner.id())))) {
+            assertThat(earned.path("code").asString()).isNotEqualTo("TRUSTED_TRADER");
+        }
+    }
+
+    @Test
+    void pinsArePrivateToEditAndPublicToViewOnlyWhileEarned() throws Exception {
+        TestUser owner = registerVerifiedUser("Owner");
+        TestUser other = registerVerifiedUser("Other");
+        String path = "/api/users/me/badges/pins";
+        String publicPath = "/api/users/{id}/badges";
+        mockMvc.perform(get("/api/users/me/badges")).andExpect(status().isUnauthorized());
+        mockMvc.perform(withJson(put(path), Map.of("codes", List.of()))).andExpect(status().isUnauthorized());
+        assertThat(read(mockMvc.perform(get(publicPath, owner.id()))).size()).isZero();
+        giveAway(owner, other, true);
+        var selection = Map.of("codes", List.of("GREEN_SEED", "FIRST_DEAL"));
+        mockMvc.perform(as(owner, withJson(put(path), selection))).andExpect(status().isOk());
+        mockMvc.perform(as(other, withJson(put(path), selection))).andExpect(status().isBadRequest());
+        for (var codes : List.of(List.of("UNKNOWN"), List.of("FIRST_DEAL", "FIRST_DEAL"),
+                List.of("ECO_HERO"), List.of("FIRST_DEAL", "GREEN_SEED", "TRUSTED_TRADER", "ECO_HERO"))) {
+            mockMvc.perform(as(owner, withJson(put(path), Map.of("codes", codes)))).andExpect(status().isBadRequest());
+        }
+        JsonNode shown = read(mockMvc.perform(get(publicPath, owner.id())).andExpect(status().isOk()));
+        assertThat(shown.size()).isEqualTo(2);
+        for (JsonNode badge : shown) {
+            assertThat(badge.path("earned").asBoolean()).isTrue();
+            assertThat(badge.path("conditions").size()).isZero();
+            assertThat(badge.path("pinOrder").asInt()).isEqualTo(badge.path("code").asString().equals("GREEN_SEED") ? 1 : 2);
+        }
+        assertThat(badge(owner, "GREEN_SEED").path("pinOrder").asInt()).isOne();
+        mockMvc.perform(as(owner, withJson(put(path), Map.of("codes", List.of())))).andExpect(status().isOk());
+        assertThat(badge(owner, "GREEN_SEED").path("pinOrder").asInt(0)).isZero();
     }
 
     private void review(TestUser reviewer, long requestId) throws Exception {
