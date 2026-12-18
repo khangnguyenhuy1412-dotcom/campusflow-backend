@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class WalletController {
     private static final String MINE = "/api/users/me/wallet";
+    private static final String ADMIN = "/api/admin/finance";
     private final WalletQueries queries;
     private final WalletService service;
 
@@ -61,5 +62,17 @@ public class WalletController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@CurrentUserId Long user, @PathVariable long id) {
         service.cancel(user,id);
+    }
+
+    @GetMapping(ADMIN)
+    public WalletQueries.Dashboard dashboard(@CurrentUserId Long user, @RequestParam(required=false) Long userId,
+            @RequestParam(required=false) String state, @RequestParam(defaultValue="0") int page) {
+        return queries.admin(user,userId,state,page);
+    }
+
+    @PostMapping(ADMIN + "/withdrawals/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void process(@CurrentUserId Long user, @PathVariable long id, @RequestBody WalletService.Decision decision) {
+        service.decide(user,id,decision);
     }
 }

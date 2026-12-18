@@ -2,6 +2,7 @@ package com.campusflow.wallet;
 
 import com.campusflow.common.exception.ApiException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class WalletService {
 
     public record BankInput(String bank, String number, String holder) {}
     public record Request(long bankId, long amount, UUID key) {}
+    public record Decision(String status, String note, String reference) {}
 
     private void lock(long user) {
         WalletQueries.requireMember(db, user);
@@ -130,13 +132,54 @@ public class WalletService {
 
     public void cancel(long user, long id) {
         lock(user);
+        transition(user, id, new Decision("CANCELLED", "Chủ ví đã hủy", null), false);
+    }
+
+    public void decide(long actor, long id, Decision decision) {
+        WalletQueries.requireAdmin(db, actor);
+        // Acquire locks in the same order as a user cancellation.
+        if (db.queryForList("""
+                SELECT user_id FROM sim_wallets WHERE user_id=(SELECT user_id FROM sim_withdrawals WHERE id=?)
+                FOR UPDATE
+                """, Long.class, id).isEmpty()) throw ApiException.notFound("Không tìm thấy lệnh rút.");
+        transition(actor, id, decision, true);
+    }
+
+    private void transition(long actor, long id, Decision decision, boolean admin) {
         Order order = db.query("""
                 SELECT user_id,amount,status,operator_id FROM sim_withdrawals WHERE id=? FOR UPDATE
                 """, (rs,i) -> new Order(rs.getLong(1),rs.getLong(2),rs.getString(3),rs.getLong(4)), id)
                 .stream().findFirst().orElseThrow(() -> ApiException.notFound("Không tìm thấy lệnh rút."));
-        if (user != order.user()) throw ApiException.notFound("Không tìm thấy lệnh rút.");
-        if (!order.status().equals("PENDING")) throw ApiException.conflict("Trạng thái đã thay đổi.");
-        db.update("UPDATE sim_withdrawals SET status='CANCELLED',note=? WHERE id=?", "Chủ ví đã hủy", id);
-        record(user,user,id,"CANCELLED",order.amount(),-order.amount(),"Chủ ví đã hủy");
+        if (!admin && actor != order.user()) throw ApiException.notFound("Không tìm thấy lệnh rút.");
+        if (admin && actor == order.user()) throw ApiException.forbidden("Không tự duyệt lệnh rút.");
+        String next = text(decision.status(), 24);
+        boolean pending = order.status().equals("PENDING");
+        boolean processing = order.status().equals("PROCESSING");
+        boolean review = order.status().equals("REVIEW_REQUIRED");
+        boolean allowed = !admin ? pending && next.equals("CANCELLED") :
+                pending ? Set.of("REJECTED","PROCESSING").contains(next) :
+                actor == order.operator() && ((processing && next.equals("REVIEW_REQUIRED"))
+                || ((processing || review) && Set.of("COMPLETED","FAILED").contains(next)));
+        if (!allowed) throw ApiException.conflict("Trạng thái hoặc người xử lý đã thay đổi.");
+        long amount = order.amount();
+        String ref = null;
+        String note = switch (next) {
+            case "PROCESSING" -> "Admin đã tiếp nhận";
+            case "COMPLETED" -> "Đã chi mô phỏng";
+            default -> text(decision.note(), 220);
+        };
+        if (next.equals("COMPLETED")) {
+            ref = text(decision.reference(), 40).toUpperCase(Locale.ROOT);
+            if (!ref.matches("SIM-[A-Z0-9-]{4,32}")) throw ApiException.badRequest("Mã chi mẫu phải bắt đầu với SIM-.");
+        }
+        try {
+            db.update("UPDATE sim_withdrawals SET status=?,operator_id=?,reference_no=?,note=? WHERE id=?",
+                    next, admin ? actor : null, ref, note, id);
+        } catch (DuplicateKeyException ex) {
+            throw ApiException.conflict("Mã chi đã được ghi nhận ở một lệnh khác.");
+        }
+        boolean release = Set.of("REJECTED","CANCELLED","FAILED").contains(next);
+        record(order.user(), actor, id, next, release ? amount : 0,
+                release || ref != null ? -amount : 0, ref == null ? note : ref);
     }
 }

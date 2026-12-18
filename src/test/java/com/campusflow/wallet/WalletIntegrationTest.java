@@ -16,8 +16,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class WalletIntegrationTest extends IntegrationTest {
     private static final String MINE = "/api/users/me/wallet";
+    private static final String ADMIN = "/api/admin/finance";
     @Autowired WalletService service;
     @Autowired WalletQueries queries;
+
+    private long admin() throws Exception {
+        return withRole(registerVerifiedUser("FinanceAdmin"),"ROLE_ADMIN").id();
+    }
 
     private long setup(long user) {
         service.demo(user);
@@ -30,11 +35,16 @@ class WalletIntegrationTest extends IntegrationTest {
         return queries.member(user,0).withdrawals().getFirst().id();
     }
 
+    private void move(long actor,long id,String state) {
+        service.decide(actor,id,new WalletService.Decision(state,"Kiểm tra","SIM-TEST-"+id));
+    }
+
     @Test
     void protectedEndpointsAndJson() throws Exception {
         var student=registerVerifiedUser("WalletOwner");
         var admin=withRole(registerVerifiedUser("Finance"),"ROLE_ADMIN");
         mockMvc.perform(get(MINE)).andExpect(status().isUnauthorized());
+        mockMvc.perform(as(student,get(ADMIN))).andExpect(status().isForbidden());
         mockMvc.perform(as(admin,get(MINE))).andExpect(status().isForbidden());
         mockMvc.perform(as(registerUser("Unverified"),post(MINE+"/demo"))).andExpect(status().isForbidden());
         mockMvc.perform(as(student,post(MINE+"/demo"))).andExpect(status().isNoContent());
@@ -45,6 +55,13 @@ class WalletIntegrationTest extends IntegrationTest {
                 Map.of("bankId",bank,"amount","1.25","key",UUID.randomUUID())))).andExpect(status().isBadRequest());
         mockMvc.perform(as(student,withJson(post(MINE+"/withdrawals"),
                 Map.of("bankId",bank,"amount","500000","key",UUID.randomUUID())))).andExpect(status().isNoContent());
+        long id=queries.member(student.id(),0).withdrawals().getFirst().id();
+        mockMvc.perform(as(student,withJson(post(ADMIN+"/withdrawals/"+id),Map.of("status","PROCESSING"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(admin,withJson(post(ADMIN+"/withdrawals/"+id),Map.of("status","PROCESSING"))))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(as(admin,get(ADMIN).param("state","PROCESSING").param("userId",student.id().toString())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.withdrawals[0].id").value(id));
         mockMvc.perform(as(student,get(MINE))).andExpect(status().isOk()).andExpect(jsonPath("$.balance.held").value(500000));
     }
 
@@ -72,6 +89,33 @@ class WalletIntegrationTest extends IntegrationTest {
         assertThat(queries.member(user,0).balance().available()).isEqualTo(500000);
     }
 
+    @Test
+    void reviewAndReconciliation() throws Exception {
+        long admin=admin(),other=admin(),user=registerVerifiedUser("Paid").id(),bank=setup(user);
+        long id=order(user,bank,200000);
+        assertThatThrownBy(() -> move(admin,id,"COMPLETED")).isInstanceOf(ApiException.class);
+        move(admin,id,"PROCESSING");
+        assertThatThrownBy(() -> service.cancel(user,id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> move(other,id,"COMPLETED")).isInstanceOf(ApiException.class);
+        move(admin,id,"REVIEW_REQUIRED");
+        assertThat(queries.member(user,0).balance().held()).isEqualTo(200000);
+        move(admin,id,"COMPLETED");
+        assertThatThrownBy(() -> move(admin,id,"COMPLETED")).isInstanceOf(ApiException.class);
+        long retry=order(user,bank,100);
+        move(admin,retry,"PROCESSING");
+        assertThatThrownBy(() -> service.decide(admin,retry,new WalletService.Decision("COMPLETED",null,"SIM-TEST-"+id)))
+                .isInstanceOf(ApiException.class);
+        move(admin,retry,"FAILED");
+        move(admin,order(user,bank,200),"REJECTED");
+        var data=queries.member(user,0);
+        assertThat(data.balance().available()).isEqualTo(300000);
+        assertThat(data.balance().held()).isZero();
+        assertThat(data.events().getFirst().actorId()).isEqualTo(admin);
+        var summary=queries.admin(admin,null,null,0).summary();
+        assertThat(summary.discrepancies()).isZero();
+        assertThat(summary.funded()).isEqualTo(summary.paid()+summary.available()+summary.held());
+    }
+
     private int race(Runnable a,Runnable b) throws Exception {
         try(var pool=Executors.newFixedThreadPool(2)) {
             CountDownLatch start=new CountDownLatch(2);
@@ -86,7 +130,7 @@ class WalletIntegrationTest extends IntegrationTest {
 
     @Test
     void concurrentRequestsAndDecisions() throws Exception {
-        long user=registerVerifiedUser("ConcurrentWallet").id(),bank=setup(user);
+        long user=registerVerifiedUser("ConcurrentWallet").id(),bank=setup(user),admin=admin();
         var request=new WalletService.Request(bank,10000,UUID.randomUUID());
         Runnable repeat=() -> service.request(user,request);
         assertThat(race(repeat,repeat)).isEqualTo(2);
@@ -97,5 +141,45 @@ class WalletIntegrationTest extends IntegrationTest {
         assertThat(race(reserve,reserve)).isEqualTo(1);
         var data=queries.member(user,0);
         assertThat(data.balance().available()).isEqualTo(90000);
+        long id=data.withdrawals().getFirst().id();
+        assertThat(race(() -> service.cancel(user,id),() -> move(admin,id,"PROCESSING"))).isEqualTo(1);
+        assertThat(queries.admin(admin,null,null,0).summary().discrepancies()).isZero();
+    }
+
+    @Test
+    void reconcileDetectsDifferencesAndPagesEvents() throws Exception {
+        long user=registerVerifiedUser("WalletAudit").id(),admin=admin(),bank=setup(user);
+        for (int i=0;i<11;i++) service.cancel(user,order(user,bank,1));
+        assertThat(queries.member(user,0).events()).hasSize(21);
+        assertThat(queries.member(user,1).events()).hasSize(4);
+        assertThat(queries.admin(admin,user,"CANCELLED",0).withdrawals()).hasSize(11);
+        jdbcTemplate.update("UPDATE sim_wallets SET available=available-1 WHERE user_id=?",user);
+        try {
+            assertThat(queries.admin(admin,null,null,0).summary().discrepancies()).isPositive();
+        } finally {
+            jdbcTemplate.update("UPDATE sim_wallets SET available=available+1 WHERE user_id=?",user);
+        }
+    }
+
+    @Test
+    void onlyOneAdminCanClaimAndOnlyOneCreditIsIssued() throws Exception {
+        long user=registerVerifiedUser("WalletCredit").id(),first=admin(),second=admin();
+        Runnable credit=() -> service.demo(user);
+        assertThat(race(credit,credit)).isEqualTo(1);
+        service.saveBank(user,null,new WalletService.BankInput("Uni Bank","123456","Demo"));
+        long bank=queries.member(user,0).banks().getFirst().id();
+        assertThatThrownBy(() -> service.saveBank(user,null,new WalletService.BankInput("Uni Bank","123456","Duplicate")))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> order(user,bank,-100)).isInstanceOf(ApiException.class);
+        long id=order(user,bank,500000);
+        assertThat(race(() -> move(first,id,"PROCESSING"),() -> move(second,id,"PROCESSING"))).isEqualTo(1);
+        var member=queries.member(user,0);
+        long actor=member.withdrawals().getFirst().operatorId();
+        assertThatThrownBy(() -> service.decide(actor,id,new WalletService.Decision("COMPLETED",null,"")))
+                .isInstanceOf(ApiException.class);
+        move(actor,id,"REVIEW_REQUIRED");
+        move(actor,id,"FAILED");
+        assertThat(queries.member(user,0).balance().available()).isEqualTo(500000);
+        assertThat(queries.member(user,0).balance().held()).isZero();
     }
 }
