@@ -177,13 +177,33 @@ public class EscrowService {
         return true;
     }
 
+    public boolean hasCase(long exchange) {
+        return !db.queryForList("""
+                SELECT p.id FROM payments p JOIN sim_cases c ON c.payment_id=p.id
+                WHERE p.exchange_request_id=? FOR UPDATE
+                """,Long.class,exchange).isEmpty();
+    }
+
+    public boolean returning(long exchange) {
+        return !db.queryForList("""
+                SELECT p.id FROM payments p JOIN sim_cases c ON c.payment_id=p.id
+                WHERE p.exchange_request_id=? AND c.stage IN ('RETURN','REFUSED')
+                """,Long.class,exchange).isEmpty();
+    }
+
+    public void guardReview(long exchange) {
+        if (hasCase(exchange)) throw ApiException.conflict("Hồ sơ đã được tiếp nhận. Chờ kết quả phân xử.");
+    }
+
     public void beforeCode(long exchange) {
+        guardReview(exchange);
         Active a=current(exchange);
         if (a!=null && "REPORTED".equals(a.state()))
             throw ApiException.conflict("Chờ đối soát chuyển khoản trước khi xác nhận bàn giao.");
     }
 
     public boolean reviewCancellation(ExchangeRequest request, long actor) {
+        guardReview(request.getId());
         Active a=current(request.getId());
         if (a==null || !Set.of("DELIVERED","REVIEW").contains(a.state()) || request.isOwner(actor)) return false;
         if ("DELIVERED".equals(a.state())) {
@@ -212,6 +232,7 @@ public class EscrowService {
             expired(p);
             return false;
         }
+        if ("REVIEW".equals(a.state())) guardReview(request.getId());
         if (!completed) {
             distribute(p,true);
         } else {
@@ -225,8 +246,12 @@ public class EscrowService {
     }
 
     private void distribute(Payment p, boolean refund) {
+        distribute(p,refund,false);
+    }
+
+    private void distribute(Payment p, boolean refund, boolean adjudicated) {
         if (p.getStatus()!=PaymentStatus.PAID) throw ApiException.conflict("Không có tiền đang giữ.");
-        wallets.creditEscrow(p,refund);
+        wallets.creditEscrow(p,refund,adjudicated);
         String state=refund ? "REFUNDED" : "RELEASED";
         db.update("UPDATE sim_escrows SET state=? WHERE payment_id=?",state,p.getId());
         p.close(refund ? PaymentStatus.REFUNDED : PaymentStatus.SETTLED,Instant.now());
@@ -234,7 +259,25 @@ public class EscrowService {
         notify(p,refund ? "Đã hoàn tiền vào ví mô phỏng người mua." : "Đã giải ngân vào ví mô phỏng người bán.");
     }
 
-    // Serialize dispute creation and settlement on the same row, then check the deadline.
+    public boolean frozen(long exchange) {
+        Active a=current(exchange);
+        return a!=null && "FROZEN".equals(a.state());
+    }
+
+    public void caseNotice(Payment payment, String message) {
+        notify(payment,message);
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void settleCase(Payment payment, boolean refund) {
+        Active a=current(payment.getExchangeRequest().getId());
+        if (a==null || a.id()!=payment.getId() || !Set.of("FROZEN","REVIEW").contains(a.state()))
+            throw ApiException.conflict("Khoản tiền không còn bị giữ.");
+        distribute(payment,refund,true);
+        payments.flush(); // the exchange completion listener must not see this as a live payment
+    }
+
+    // Both complaint creation and automatic settlement hold the exchange lock.
     public void freeze(long exchange,long actor) {
         Active a=current(exchange);
         if (a!=null && "WAITING".equals(a.state())) {

@@ -20,6 +20,7 @@ import com.campusflow.dispute.repository.EvidenceFileRepository;
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
 import com.campusflow.exchange.repository.ExchangeRequestRepository;
+import com.campusflow.item.entity.ItemType;
 import com.campusflow.moderation.entity.Report;
 import com.campusflow.moderation.event.StaffAlertEvent;
 import com.campusflow.moderation.repository.ReportRepository;
@@ -80,14 +81,17 @@ public class DisputeService {
     public EvidenceResponse addDealEvidence(Long userId, Long exchangeRequestId, MultipartFile file, String caption) {
         ExchangeRequest exchange = loadAsParticipant(userId, exchangeRequestId);
         Optional<Dispute> dispute = disputeRepository.findByExchangeRequestId(exchangeRequestId);
-        boolean open = exchange.getStatus() == ExchangeStatus.ACCEPTED
+        boolean returning = exchange.getItem().getItemType() == ItemType.SALE
+                && escrow.returning(exchangeRequestId);
+        boolean open = returning || exchange.getStatus() == ExchangeStatus.ACCEPTED
                 || (exchange.getStatus() == ExchangeStatus.COMPLETED && withinComplaintWindow(exchange))
                 || dispute.map(Dispute::isOpen).orElse(false);
         if (!open) {
             throw ApiException.conflict("Evidence can be added while the deal is active or during the complaint window");
         }
-        if (evidenceRepository.countByExchangeRequestIdAndUploadedById(exchangeRequestId, userId) >= MAX_DEAL_EVIDENCE_PER_USER) {
-            throw ApiException.conflict("You can attach at most " + MAX_DEAL_EVIDENCE_PER_USER + " files to a deal");
+        int limit = MAX_DEAL_EVIDENCE_PER_USER + (returning ? 3 : 0);
+        if (evidenceRepository.countByExchangeRequestIdAndUploadedById(exchangeRequestId, userId) >= limit) {
+            throw ApiException.conflict("You can attach at most " + limit + " files to a deal");
         }
         EvidenceFile saved = save(file, caption, userId, exchange, null);
         return EvidenceResponse.from(saved, exchange, dispute.map(Dispute::getCreatedAt).orElse(null));
@@ -139,6 +143,7 @@ public class DisputeService {
         if (disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()) {
             throw ApiException.conflict("A complaint about this deal already exists");
         }
+        escrow.guardReview(exchangeRequestId);
         escrow.freeze(exchangeRequestId,userId);
         Dispute dispute = disputeRepository.save(Dispute.builder()
                 .exchangeRequest(exchange).reason(request.reason()).description(request.description().strip()).build());
@@ -156,6 +161,7 @@ public class DisputeService {
     /** The seller (giver) tells their side once; evidence goes through {@link #addDealEvidence}. */
     @Transactional
     public DisputeResponse respond(Long userId, Long exchangeRequestId, String response) {
+        escrow.lockExchange(exchangeRequestId);
         ExchangeRequest exchange = loadAsParticipant(userId, exchangeRequestId);
         if (!exchange.isOwner(userId)) {
             throw ApiException.forbidden("Only the seller can answer a complaint");
@@ -214,6 +220,13 @@ public class DisputeService {
     @Transactional
     public DisputeResponse resolve(Long staffId, Long disputeId, boolean buyerWins, String note) {
         Dispute dispute = load(disputeId);
+        if (escrow.frozen(dispute.getExchangeRequest().getId()) || escrow.hasCase(dispute.getExchangeRequest().getId()))
+            throw ApiException.conflict("Hãy xử lý khoản đang giữ trong hồ sơ trung gian.");
+        return recordDecision(staffId,dispute,buyerWins,note);
+    }
+
+    DisputeResponse recordDecision(Long staffId, Dispute dispute, boolean buyerWins, String note) {
+        Long disputeId=dispute.getId();
         if (!dispute.isOpen()) {
             throw ApiException.conflict("This complaint has already been decided");
         }
@@ -258,7 +271,7 @@ public class DisputeService {
                 .build());
     }
 
-    private List<EvidenceResponse> evidenceOf(ExchangeRequest exchange, Instant disputeOpenedAt) {
+    List<EvidenceResponse> evidenceOf(ExchangeRequest exchange, Instant disputeOpenedAt) {
         return evidenceRepository.findByExchangeRequestIdOrderByIdAsc(exchange.getId()).stream()
                 .map(file -> EvidenceResponse.from(file, exchange, disputeOpenedAt)).toList();
     }

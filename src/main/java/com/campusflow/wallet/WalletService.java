@@ -48,7 +48,7 @@ public class WalletService {
 
     // The caller locks the payment. The unique payment_id also prevents a second distribution.
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void creditEscrow(com.campusflow.payment.entity.Payment payment, boolean refund) {
+    public void creditEscrow(com.campusflow.payment.entity.Payment payment, boolean refund, boolean adjudicated) {
         long user = (refund ? payment.getPayer() : payment.getPayee()).getId();
         long amount = payment.getAmount().longValueExact();
         db.update("INSERT INTO sim_wallets(user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id=user_id",user);
@@ -58,7 +58,7 @@ public class WalletService {
                 INSERT INTO sim_wallet_events(user_id,actor_id,payment_id,action,available_delta,
                     held_delta,available_after,held_after,detail)
                 SELECT user_id,0,?,?,?,0,available,held,? FROM sim_wallets WHERE user_id=?
-                """, payment.getId(),refund ? "ESCROW_REFUND" : "ESCROW_SALE",amount,payment.getTxnRef(),user);
+                """, payment.getId(),(adjudicated ? "CASE_" : "ESCROW_") + (refund ? "REFUND" : "SALE"),amount,payment.getTxnRef(),user);
     }
 
     public void demo(long user) {

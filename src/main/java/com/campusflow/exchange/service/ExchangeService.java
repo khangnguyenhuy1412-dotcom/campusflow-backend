@@ -268,6 +268,7 @@ public class ExchangeService {
     public HandoverCodeResponse issueHandoverCode(Long userId, Long requestId) {
         ExchangeRequest request = lockAsOwner(userId, requestId);
         requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.getItem().getItemType()==ItemType.SALE) escrow.guardReview(requestId);
         StringBuilder code = new StringBuilder(HANDOVER_CODE_LENGTH);
         for (int i = 0; i < HANDOVER_CODE_LENGTH; i++) {
             code.append(HANDOVER_ALPHABET.charAt(SECURE_RANDOM.nextInt(HANDOVER_ALPHABET.length())));
@@ -315,6 +316,27 @@ public class ExchangeService {
     }
 
     /** Marks an accepted deal as completed and both items as traded. */
+    // Preserve the same item -> exchange lock order as cancellation and handover.
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public ExchangeRequest lockForCase(long id) {
+        return lock(load(id));
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void finishReview(ExchangeRequest request, Long admin, boolean refund) {
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.getItem().getItemType()!=ItemType.SALE || request.isHandoverVerified())
+            throw ApiException.conflict("Không thể xử lý bàn giao này.");
+        request.setHandoverCodeHash(null);
+        request.setHandoverCodeExpiresAt(null);
+        if (refund) {
+            request.getItem().setStatus(ItemStatus.AVAILABLE);
+            transition(request, ExchangeStatus.CANCELLED, ExchangeEventType.CANCELLED, admin);
+        } else {
+            finish(request,admin); // administrative decision, never a verified meetup
+        }
+    }
+
     private void finish(ExchangeRequest request, Long actorId) {
         requireStatus(request, ExchangeStatus.ACCEPTED);
         request.setCompletedAt(java.time.Instant.now());

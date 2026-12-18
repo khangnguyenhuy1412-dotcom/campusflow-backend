@@ -339,4 +339,188 @@ class PaymentIntegrationTest extends IntegrationTest {
         assertThat(paymentService.get(d.buyer().id(),next).status().name()).isEqualTo("EXPIRED");
         assertThat(wallets.member(d.seller().id(),0).events()).isEmpty();
     }
+
+    private static final String CASES="/api/moderation/escrow-cases";
+
+    private String partyUrl(Deal d) {
+        return "/api/exchange-requests/"+d.requestId()+"/escrow-case";
+    }
+
+    private JsonNode party(Deal d, TestUser actor, String action, String text, int statusCode) throws Exception {
+        var result=mockMvc.perform(as(actor,withJson(post(partyUrl(d)),Map.of("action",action,"text",text))))
+                .andExpect(status().is(statusCode));
+        return statusCode==200 ? read(result) : null;
+    }
+
+    private void staff(Deal d, TestUser actor, String action, int statusCode) throws Exception {
+        mockMvc.perform(as(actor,withJson(post(CASES+"/"+d.requestId()),
+                Map.of("action",action,"note","Đã đối chiếu chứng cứ","confirmAmount",510000))))
+                .andExpect(status().is(statusCode));
+    }
+
+    private Deal held(TestUser admin, boolean delivered) throws Exception {
+        Deal d=acceptedDeal("SALE",510000);
+        String ref=begin(d);
+        report(d,ref);
+        check(admin,ref,204);
+        if (delivered) {
+            verifyHandover(d);
+            mockMvc.perform(as(d.buyer(),withJson(post("/api/exchange-requests/{id}/dispute",d.requestId()),
+                    Map.of("reason","DAMAGED","description","Tai nghe bị hỏng một bên")))).andExpect(status().isCreated());
+        } else {
+            mockMvc.perform(as(d.seller(),post("/api/exchange-requests/{id}/complete",d.requestId()))).andExpect(status().isOk());
+            mockMvc.perform(as(d.buyer(),post("/api/exchange-requests/{id}/cancel",d.requestId()))).andExpect(status().isOk());
+        }
+        return d;
+    }
+
+    @Test
+    void staffCanReviewButOnlyIndependentAdminCanMoveFundsOnce() throws Exception {
+        var admin=admin();
+        var mod=withRole(registerVerifiedUser("Moderator"),"ROLE_MODERATOR");
+        Deal d=held(admin,true);
+        staff(d,d.buyer(),"TAKE",403);
+        staff(d,withRole(d.seller(),"ROLE_MODERATOR"),"TAKE",403);
+        mockMvc.perform(as(mod,get(CASES))).andExpect(status().isOk()).andExpect(jsonPath("$.totals.frozen").isNumber());
+        var id=read(mockMvc.perform(as(mod,get(CASES+"/"+d.requestId())))).path("row").path("disputeId").asLong();
+        mockMvc.perform(as(mod,withJson(post("/api/moderation/disputes/{id}/resolve",id),Map.of("buyerWins",false))))
+                .andExpect(status().isConflict());
+        staff(d,mod,"TAKE",204);
+        staff(d,mod,"ASK_BOTH",204);
+        party(d,d.seller(),"REPLY","Đã gửi bằng chứng",200);
+        staff(d,mod,"PROPOSE_SELLER",204);
+        staff(d,mod,"PAY_SELLER",403);
+        mockMvc.perform(as(d.buyer(),get(partyUrl(d)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.row.claimedBy").doesNotExist())
+                .andExpect(jsonPath("$.events[?(@.action=='PROPOSE_SELLER')]").isEmpty());
+        mockMvc.perform(as(admin,get(partyUrl(d)))).andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        party(d,admin,"WAIVE","",403);
+        party(d,registerVerifiedUser("Stranger"),"WAIVE","",404);
+        staff(d,admin,"NOT_DELIVERED",409);
+        mockMvc.perform(as(admin,withJson(post(CASES+"/"+d.requestId()),Map.of("action","PAY_SELLER","note"," "))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(admin,withJson(post(CASES+"/"+d.requestId()),
+                Map.of("action","PAY_SELLER","note","Đã kiểm tra","confirmAmount",1)))).andExpect(status().isConflict());
+        staff(d,admin,"PAY_SELLER",204);
+        staff(d,admin,"PAY_SELLER",409);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(510000);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isZero();
+        mockMvc.perform(as(d.buyer(),get(partyUrl(d)))).andExpect(jsonPath("$.row.verdict").value("RESOLVED_FOR_SELLER"))
+                .andExpect(jsonPath("$.row.state").value("RELEASED"));
+    }
+
+    @Test
+    void buyerRefundRequiresReverseCodeWithExpiryAttemptLimitAndNoReplay() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        staff(d,admin,"REQUIRE_RETURN",204);
+        age(d,80);
+        staff(d,admin,"PAY_SELLER",409);
+        party(d,d.seller(),"ISSUE","",409);
+        String code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
+        party(d,d.buyer(),"CONFIRM",code,409);
+        jdbcTemplate.update("UPDATE sim_cases SET return_until=NOW()-INTERVAL 1 MINUTE WHERE payment_id=(SELECT id FROM payments WHERE exchange_request_id=?)",d.requestId());
+        party(d,d.seller(),"CONFIRM",code,409);
+        code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
+        for (int i=0;i<5;i++) party(d,d.seller(),"CONFIRM","wrong",400);
+        party(d,d.seller(),"CONFIRM",code,409);
+        assertThat(wallets.member(d.buyer().id(),0).frozen()).isEqualTo(510000);
+        code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
+        party(d,d.seller(),"CONFIRM",code,200);
+        party(d,d.seller(),"CONFIRM",code,409);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(510000);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isZero();
+        mockMvc.perform(as(d.buyer(),get(partyUrl(d)))).andExpect(jsonPath("$.row.verdict").value("RESOLVED_FOR_BUYER"));
+    }
+
+    @Test
+    void deliveryReviewLocksCancellationAndClosesWithoutInventingVerification() throws Exception {
+        var admin=admin();
+        for (boolean refund : new boolean[]{true,false}) {
+            Deal d=held(admin,false);
+            staff(d,admin,"TAKE",204);
+            mockMvc.perform(as(d.seller(),post("/api/exchange-requests/{id}/cancel",d.requestId()))).andExpect(status().isConflict());
+            mockMvc.perform(as(d.seller(),post("/api/exchange-requests/{id}/handover-code",d.requestId()))).andExpect(status().isConflict());
+            staff(d,admin,refund ? "NOT_DELIVERED" : "PAY_SELLER",204);
+            mockMvc.perform(as(d.buyer(),get("/api/exchange-requests/{id}",d.requestId())))
+                    .andExpect(jsonPath("$.status").value(refund ? "CANCELLED" : "COMPLETED"))
+                    .andExpect(jsonPath("$.handoverVerified").value(false));
+            assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(refund ? 510000 : 0);
+            assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(refund ? 0 : 510000);
+        }
+    }
+
+    @Test
+    void waiverRequiresBothPartiesAndCompetingDecisionsCannotDoubleCredit() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        party(d,d.buyer(),"WAIVE","",200);
+        staff(d,admin,"WAIVED_REFUND",409);
+        party(d,d.seller(),"WAIVE","",200);
+        try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Integer> decide=() -> mockMvc.perform(as(admin,withJson(post(CASES+"/"+d.requestId()),
+                    Map.of("action","WAIVED_REFUND","note","Hai bên đồng thuận","confirmAmount",510000))))
+                    .andReturn().getResponse().getStatus();
+            var a=pool.submit(decide);
+            var b=pool.submit(decide);
+            assertThat(java.util.List.of(a.get(),b.get())).containsExactlyInAnyOrder(204,409);
+        }
+        assertThat(wallets.member(d.buyer().id(),0).events()).hasSize(1);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(510000);
+    }
+
+    @Test
+    void refusedReturnRequiresFreshProofAndAdminVerification() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        staff(d,admin,"REQUIRE_RETURN",204);
+        staff(d,admin,"VERIFY_RETURN",409);
+        party(d,d.buyer(),"REFUSAL","Người bán từ chối nhận",409);
+        byte[] video=new byte[512];
+        video[3]=0x20;
+        System.arraycopy("ftypisom".getBytes(java.nio.charset.StandardCharsets.US_ASCII),0,video,4,8);
+        var request=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                "/api/exchange-requests/{id}/evidence",d.requestId());
+        request.file(new org.springframework.mock.web.MockMultipartFile("file","return.mp4","video/mp4",video));
+        request.header("Authorization","Bearer "+d.buyer().accessToken());
+        mockMvc.perform(request).andExpect(status().isCreated());
+        party(d,d.buyer(),"REFUSAL","Người bán từ chối nhận",200);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isZero();
+        staff(d,admin,"VERIFY_RETURN",204);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(510000);
+    }
+
+    @Test
+    void earlierVerdictNeedsExplicitAdminActionAndCannotBeReversed() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        jdbcTemplate.update("UPDATE disputes SET status='RESOLVED_FOR_SELLER' WHERE exchange_request_id=?",d.requestId());
+        staff(d,admin,"TAKE",204);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isZero();
+        staff(d,admin,"REQUIRE_RETURN",409);
+        staff(d,admin,"PAY_SELLER",204);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(510000);
+        assertThat(wallets.member(d.seller().id(),0).events().getFirst().action()).isEqualTo("CASE_SALE");
+    }
+
+    @Test
+    void creditFailureRollsBackVerdictAndLeavesFundsFrozen() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        jdbcTemplate.update("INSERT INTO sim_wallets(user_id,available) VALUES (?,9007199254740991)",d.seller().id());
+        staff(d,admin,"PAY_SELLER",409);
+        mockMvc.perform(as(admin,get(CASES+"/"+d.requestId())))
+                .andExpect(jsonPath("$.row.stage").value("TAKEN"))
+                .andExpect(jsonPath("$.row.verdict").value("OPEN"))
+                .andExpect(jsonPath("$.row.state").value("FROZEN"))
+                .andExpect(jsonPath("$.events[?(@.action=='PAY_SELLER')]").isEmpty());
+        jdbcTemplate.update("DELETE FROM sim_wallets WHERE user_id=?",d.seller().id());
+        staff(d,admin,"PAY_SELLER",204);
+        assertThat(wallets.member(d.seller().id(),0).events()).hasSize(1);
+    }
 }

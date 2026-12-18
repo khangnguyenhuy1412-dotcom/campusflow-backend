@@ -68,6 +68,11 @@ public final class NotificationMessages {
                     itemTitle + " đã được trao cho người khác. Hãy thử tìm món tương tự nhé!",
                     null, item, request);
             case CANCELLED -> {
+                if (event.actorId()!=null && !request.isParticipant(event.actorId())) {
+                    yield new NotificationDraft(requester, NotificationType.EXCHANGE_CANCELLED,
+                            "Kết quả kiểm tra bàn giao", "Ban quản trị đã hủy giao dịch cho " + itemTitle + ".",
+                            null, item, request);
+                }
                 boolean byRequester = request.isRequester(event.actorId());
                 User actor = byRequester ? requester : owner;
                 User recipient = byRequester ? owner : requester;
@@ -86,6 +91,11 @@ public final class NotificationMessages {
                     itemTitle + " không còn trên CampusFlow nên yêu cầu của bạn đã bị hủy.",
                     null, item, request);
             case COMPLETED -> {
+                if (event.actorId()!=null && !request.isParticipant(event.actorId())) {
+                    yield new NotificationDraft(requester, NotificationType.EXCHANGE_COMPLETED,
+                            "Kết quả kiểm tra bàn giao", "Ban quản trị xác nhận giao dịch cho " + itemTitle + " đã hoàn tất.",
+                            null, item, request);
+                }
                 // Either side can complete (owner directly, receiver with the meetup code): tell the other one
                 boolean byRequester = request.isRequester(event.actorId());
                 User actor = byRequester ? requester : owner;
