@@ -32,14 +32,14 @@ public class LeaderboardService {
     public record Result(Instant start, Instant end, Instant refreshedAt, int total, List<Entry> entries, Entry me) {}
     public record Award(Title code, LocalDate weekStart) {}
 
-    private record Standing(long id, String name, String avatar, String university, long score, long recipients,
+    record Standing(long id, String name, String avatar, String university, long score, long recipients,
                             Instant reached) {}
 
     private static Timestamp midnight(LocalDate date) {
         return Timestamp.from(date.atStartOfDay(RankingRules.ZONE).toInstant());
     }
 
-    private List<Standing> standings(Board board, LocalDate start, LocalDate end, Long universityId) {
+    List<Standing> standings(Board board, LocalDate start, LocalDate end, Long universityId) {
         String metric = switch (board) {
             case ACTIVE -> "SUM(p.points)";
             case COMMUNITY -> "SUM(p.gift)";
