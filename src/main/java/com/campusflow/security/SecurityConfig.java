@@ -48,7 +48,9 @@ public class SecurityConfig {
             "/api/users/*/reviews",
             "/api/users/*/badges",
             "/api/leaderboard",
-            "/api/leaderboard/titles"
+            "/api/leaderboard/titles",
+            "/api/rewards/profile/*",
+            "/api/rewards/showcase"
     };
 
     // The user's own account; must be matched before the public /api/users/* rules above
