@@ -2,8 +2,6 @@ package com.campusflow.exchange.repository;
 
 import com.campusflow.exchange.entity.ExchangeRequest;
 import com.campusflow.exchange.entity.ExchangeStatus;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,11 +17,6 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
     @EntityGraph(attributePaths = {"item", "item.owner", "item.category", "requester", "offeredItem", "offeredItem.owner",
             "offeredItem.category"})
     Optional<ExchangeRequest> findWithDetailsById(Long id);
-
-    /** Serialize attempts to open the checkout for the same deal. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select e from ExchangeRequest e where e.id = :id")
-    Optional<ExchangeRequest> lockForPayment(@Param("id") Long id);
 
     /** Requests the user has sent. A null status means all statuses. */
     @EntityGraph(attributePaths = {"item", "item.owner", "item.category", "requester", "offeredItem", "offeredItem.owner",

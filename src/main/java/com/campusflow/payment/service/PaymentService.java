@@ -65,7 +65,7 @@ public class PaymentService {
      */
     @Transactional
     public PaymentResponse start(Long userId, Long exchangeRequestId) {
-        ExchangeRequest exchange = exchangeRepository.lockForPayment(exchangeRequestId)
+        ExchangeRequest exchange = exchangeRepository.findWithDetailsById(exchangeRequestId)
                 .filter(found -> found.isParticipant(userId))
                 .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
         if (!exchange.isRequester(userId)) {
@@ -172,11 +172,6 @@ public class PaymentService {
         Instant now = Instant.now();
         for (Payment payment : paymentRepository.findByExchangeRequestIdAndStatusIn(event.request().getId(), LIVE)) {
             if (payment.getStatus() == PaymentStatus.PAID) {
-                // This listener runs inside the exchange transaction. A conflict rolls back
-                // the manual completion as well, even when the seller saw stale checkout data.
-                if (completed && !event.request().isHandoverVerified()) {
-                    throw ApiException.conflict("Người mua cần xác nhận bằng mã bàn giao vì tiền đang được giữ.");
-                }
                 payment.close(completed ? PaymentStatus.SETTLED : PaymentStatus.REFUNDED, now);
                 log.info("Payment {} {}", payment.getTxnRef(), payment.getStatus());
             } else {

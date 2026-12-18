@@ -77,9 +77,19 @@ class PaymentIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.payer").value(false));
 
         mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/complete", deal.requestId())))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.handoverVerified").value(false));
         mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
-                .andExpect(jsonPath("$.status").value("PAID"));
+                .andExpect(jsonPath("$.status").value("SETTLED"));
+        assertSettledProgress(deal.buyer(), 0);
+        assertSettledProgress(deal.seller(), 0);
+    }
+
+    @Test
+    void confirmedHandoverStillCountsForBothParticipants() throws Exception {
+        Deal deal = acceptedDeal("SALE", 300000);
+        String ref = pay(deal.buyer(), deal.requestId()).path("txnRef").asString();
+        bankSays(deal.buyer(), ref, true, 200);
         assertSettledProgress(deal.buyer(), 0);
         String code = read(mockMvc.perform(as(deal.seller(),
                 post("/api/exchange-requests/{id}/handover-code", deal.requestId())))
