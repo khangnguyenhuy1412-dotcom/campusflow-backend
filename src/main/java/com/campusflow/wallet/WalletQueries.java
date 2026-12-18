@@ -24,10 +24,13 @@ public class WalletQueries {
             throw ApiException.forbidden("Cần tài khoản sinh viên đã xác minh.");
     }
 
+    public record Bank(long id, String bank, String number, String holder, boolean preferred) {}
     public record Balance(long userId, String name, long available, long held, boolean funded) {}
+    public record Withdrawal(long id, long userId, String name, String destination, long amount, String status,
+                             Long operatorId, String reference, String note, Instant created) {}
     public record Event(long id, long userId, long actorId, Long withdrawalId, String action, long availableDelta,
                         long heldDelta, long availableAfter, long heldAfter, String detail, Instant created) {}
-    public record Member(Balance balance, List<Event> events) {}
+    public record Member(Balance balance, List<Bank> banks, List<Withdrawal> withdrawals, List<Event> events) {}
 
     private int offset(int page) {
         if (page < 0 || page > 1_000_000) throw ApiException.badRequest("Trang không hợp lệ.");
@@ -43,6 +46,18 @@ public class WalletQueries {
                 user,user,offset(page));
     }
 
+    private List<Withdrawal> orders(Long user, String state, int page) {
+        return db.query("""
+                SELECT w.id,w.user_id,u.full_name,w.destination,w.amount,w.status,w.operator_id,
+                       w.reference_no,w.note,w.created_at
+                FROM sim_withdrawals w JOIN users u ON u.id=w.user_id
+                WHERE (? IS NULL OR w.user_id=?) AND (? IS NULL OR w.status=?)
+                ORDER BY w.id DESC LIMIT 21 OFFSET ?
+                """, (r,i) -> new Withdrawal(r.getLong(1),r.getLong(2),r.getString(3),r.getString(4),
+                        r.getLong(5),r.getString(6),r.getObject(7,Long.class),r.getString(8),r.getString(9),
+                        r.getTimestamp(10).toInstant()),user,user,state,state,offset(page));
+    }
+
     private List<Event> events(Long user, int page) {
         return db.query("""
                 SELECT * FROM sim_wallet_events WHERE (? IS NULL OR user_id=?) ORDER BY id DESC LIMIT 21 OFFSET ?
@@ -54,7 +69,12 @@ public class WalletQueries {
 
     public Member member(long user, int page) {
         requireMember(db,user);
+        var banks = db.query("""
+                SELECT b.*,b.id=w.preferred_bank AS preferred FROM sim_banks b JOIN sim_wallets w ON w.user_id=b.user_id
+                WHERE b.user_id=? ORDER BY preferred DESC,b.id DESC
+                """, (r,i) -> new Bank(r.getLong("id"),r.getString("bank"),r.getString("account_no"),
+                        r.getString("holder"),r.getBoolean("preferred")),user);
         return new Member(balances(user,0).stream().findFirst().orElse(new Balance(user,"",0,0,false)),
-                events(user,page));
+                banks,orders(user,null,page),events(user,page));
     }
 }

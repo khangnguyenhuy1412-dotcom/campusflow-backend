@@ -22,4 +22,44 @@ public class WalletController {
     public void demo(@CurrentUserId Long user) {
         service.demo(user);
     }
+
+    @PostMapping(MINE + "/banks")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void add(@CurrentUserId Long user, @RequestBody WalletService.BankInput bank) {
+        service.saveBank(user,null,bank);
+    }
+
+    @PutMapping(MINE + "/banks/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void edit(@CurrentUserId Long user, @PathVariable long id, @RequestBody WalletService.BankInput bank) {
+        service.saveBank(user,id,bank);
+    }
+
+    @PostMapping(MINE + "/banks/{id}/default")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void prefer(@CurrentUserId Long user, @PathVariable long id) {
+        service.changeBank(user,id,false);
+    }
+
+    @DeleteMapping(MINE + "/banks/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@CurrentUserId Long user, @PathVariable long id) {
+        service.changeBank(user,id,true);
+    }
+
+    public record WithdrawalInput(long bankId, String amount, java.util.UUID key) {}
+
+    @PostMapping(MINE + "/withdrawals")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void request(@CurrentUserId Long user, @RequestBody WithdrawalInput request) {
+        if (request.amount() == null || !request.amount().matches("[1-9][0-9]{0,5}"))
+            throw com.campusflow.common.exception.ApiException.badRequest("Nhập số tiền nguyên dương.");
+        service.request(user,new WalletService.Request(request.bankId(), Long.parseLong(request.amount()),request.key()));
+    }
+
+    @PostMapping(MINE + "/withdrawals/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@CurrentUserId Long user, @PathVariable long id) {
+        service.cancel(user,id);
+    }
 }
