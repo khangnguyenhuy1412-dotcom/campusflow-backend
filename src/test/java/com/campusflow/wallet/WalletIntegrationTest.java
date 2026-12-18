@@ -113,7 +113,7 @@ class WalletIntegrationTest extends IntegrationTest {
         assertThat(data.events().getFirst().actorId()).isEqualTo(admin);
         var summary=queries.admin(admin,null,null,0).summary();
         assertThat(summary.discrepancies()).isZero();
-        assertThat(summary.funded()).isEqualTo(summary.paid()+summary.available()+summary.held());
+        assertThat(summary.funded()+summary.distributed()).isEqualTo(summary.paid()+summary.available()+summary.held());
     }
 
     private int race(Runnable a,Runnable b) throws Exception {

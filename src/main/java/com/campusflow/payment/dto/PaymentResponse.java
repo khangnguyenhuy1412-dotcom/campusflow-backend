@@ -3,6 +3,7 @@ package com.campusflow.payment.dto;
 import com.campusflow.payment.entity.Payment;
 import com.campusflow.payment.entity.PaymentProvider;
 import com.campusflow.payment.entity.PaymentStatus;
+import com.campusflow.payment.service.EscrowService;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -28,9 +29,9 @@ public record PaymentResponse(
         Instant createdAt,
         Instant expiresAt,
         Instant paidAt,
-        Instant closedAt) {
+        Instant closedAt, EscrowService.Info escrow) {
 
-    public static PaymentResponse from(Payment payment, Long viewerId, String checkoutUrl) {
+    public static PaymentResponse from(Payment payment, Long viewerId, String checkoutUrl, EscrowService.Info escrow) {
         boolean viewerPays = payment.isPayer(viewerId);
         return new PaymentResponse(
                 payment.getId(),
@@ -48,6 +49,6 @@ public record PaymentResponse(
                 payment.getCreatedAt(),
                 payment.getExpiresAt(),
                 payment.getPaidAt(),
-                payment.getClosedAt());
+                payment.getClosedAt(), escrow);
     }
 }

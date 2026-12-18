@@ -60,6 +60,9 @@ class ExchangeServiceTest {
     private BlockService blockService;
     @Mock
     private QrCodeGenerator qrCodeGenerator;
+    @Mock
+    private com.campusflow.payment.service.EscrowService escrow;
+
     @InjectMocks
     private ExchangeService service;
 

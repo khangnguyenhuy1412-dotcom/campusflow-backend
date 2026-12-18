@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Online payment for SALE deals, escrow style: the buyer pays after the seller accepted, the money
- * is held while they meet, released to the seller when the hand-over is confirmed and refunded if
+ * is held until 72 hours after verified hand-over unless disputed, and refunded if
  * the deal is cancelled. Paying online is optional; cash at the meetup still works.
  */
 @Slf4j
@@ -49,13 +49,15 @@ public class PaymentService {
     private final ExchangeRequestRepository exchangeRepository;
     private final PaymentGateway gateway;
     private final boolean mockEnabled;
+    private final EscrowService escrow;
     private final SecureRandom random = new SecureRandom();
 
     public PaymentService(PaymentRepository paymentRepository, ExchangeRequestRepository exchangeRepository,
-            PaymentGateway gateway, @Value("${app.payment.mock-enabled}") boolean mockEnabled) {
+            PaymentGateway gateway, EscrowService escrow, @Value("${app.payment.mock-enabled}") boolean mockEnabled) {
         this.paymentRepository = paymentRepository;
         this.exchangeRepository = exchangeRepository;
         this.gateway = gateway;
+        this.escrow = escrow;
         this.mockEnabled = mockEnabled;
     }
 
@@ -65,6 +67,8 @@ public class PaymentService {
      */
     @Transactional
     public PaymentResponse start(Long userId, Long exchangeRequestId) {
+        if (!mockEnabled) throw ApiException.notFound("Payment simulator is disabled");
+        escrow.lockExchange(exchangeRequestId);
         ExchangeRequest exchange = exchangeRepository.findWithDetailsById(exchangeRequestId)
                 .filter(found -> found.isParticipant(userId))
                 .orElseThrow(() -> ApiException.notFound("Exchange request not found"));
@@ -83,11 +87,18 @@ public class PaymentService {
         if (live.stream().anyMatch(payment -> payment.getStatus() == PaymentStatus.PAID)) {
             throw ApiException.conflict("This deal is already paid");
         }
+        for (Payment pending : live) {
+            var info=escrow.info(pending.getId());
+            if (info!=null && "REPORTED".equals(info.state())) return toResponse(pending,userId);
+        }
         Optional<Payment> unfinished = live.stream().filter(payment -> payment.getExpiresAt().isAfter(now)).findFirst();
         if (unfinished.isPresent()) {
             return toResponse(unfinished.get(), userId);
         }
-        live.forEach(stale -> stale.close(PaymentStatus.EXPIRED, now));
+        live.forEach(stale -> {
+            escrow.expired(stale);
+            stale.close(PaymentStatus.EXPIRED, now);
+        });
         Payment payment = paymentRepository.save(Payment.builder()
                 .exchangeRequest(exchange)
                 .payer(exchange.getRequester())
@@ -97,6 +108,7 @@ public class PaymentService {
                 .txnRef(newTxnRef())
                 .expiresAt(now.plus(PAYMENT_WINDOW))
                 .build());
+        escrow.enroll(payment);
         log.info("Payment {} started for exchange {} ({} VND)", payment.getTxnRef(), exchangeRequestId, payment.getAmount());
         return toResponse(payment, userId);
     }
@@ -124,7 +136,7 @@ public class PaymentService {
     }
 
     /**
-     * The simulated bank page reports the buyer's choice. With a real gateway this is the signed
+     * Only pre-V33 checkouts may post the old simulated result. With a real gateway this is the signed
      * callback (IPN) instead, verified before anything changes.
      */
     @Transactional
@@ -136,6 +148,7 @@ public class PaymentService {
         if (!payment.isPayer(userId)) {
             throw ApiException.forbidden("Only the buyer can pay");
         }
+        if (escrow.info(payment.getId())!=null) throw ApiException.conflict("Lệnh trung gian cần admin đối soát.");
         Instant now = Instant.now();
         if (payment.getStatus() != PaymentStatus.PENDING) {
             throw ApiException.conflict("This payment is already " + payment.getStatus());
@@ -160,8 +173,7 @@ public class PaymentService {
     }
 
     /**
-     * Runs inside the exchange transaction: a confirmed hand-over releases a held payment to the
-     * seller, a cancelled deal refunds it, and unfinished attempts can no longer be paid.
+     * Keep pre-V33 simulations on their original lifecycle. New payments use the escrow ledger.
      */
     @EventListener
     public void onExchangeEvent(ExchangeEvent event) {
@@ -171,6 +183,7 @@ public class PaymentService {
         }
         Instant now = Instant.now();
         for (Payment payment : paymentRepository.findByExchangeRequestIdAndStatusIn(event.request().getId(), LIVE)) {
+            if (escrow.handleEnd(payment,event.request(),completed)) continue;
             if (payment.getStatus() == PaymentStatus.PAID) {
                 payment.close(completed ? PaymentStatus.SETTLED : PaymentStatus.REFUNDED, now);
                 log.info("Payment {} {}", payment.getTxnRef(), payment.getStatus());
@@ -193,7 +206,7 @@ public class PaymentService {
     }
 
     private PaymentResponse toResponse(Payment payment, Long viewerId) {
-        return PaymentResponse.from(payment, viewerId, gateway.checkoutUrl(payment));
+        return PaymentResponse.from(payment, viewerId, gateway.checkoutUrl(payment),escrow.info(payment.getId()));
     }
 
     /** "CF" + 18 random characters (no 0/O/1/I): unguessable and easy to read out to support. */

@@ -73,6 +73,7 @@ public class ExchangeService {
     private final BlockService blockService;
     private final QrCodeGenerator qrCodeGenerator;
     private final PriceOfferRepository priceOfferRepository;
+    private final com.campusflow.payment.service.EscrowService escrow;
 
     @Transactional
     public ExchangeRequestResponse create(Long userId, CreateExchangeRequest request) {
@@ -237,6 +238,8 @@ public class ExchangeService {
             throw ApiException.conflict("This request cannot be cancelled in status " + request.getStatus());
         }
         if (request.getStatus() == ExchangeStatus.ACCEPTED) {
+            if (request.getItem().getItemType()==ItemType.SALE && escrow.reviewCancellation(request,userId))
+                return ExchangeRequestResponse.from(request,userId);
             request.getItem().setStatus(ItemStatus.AVAILABLE);
             if (request.getOfferedItem() != null) {
                 request.getOfferedItem().setStatus(ItemStatus.AVAILABLE);
@@ -250,6 +253,9 @@ public class ExchangeService {
     @Transactional
     public ExchangeRequestResponse complete(Long userId, Long requestId) {
         ExchangeRequest request = lockAsOwner(userId, requestId);
+        requireStatus(request, ExchangeStatus.ACCEPTED);
+        if (request.getItem().getItemType()==ItemType.SALE && escrow.reportDelivery(request,userId))
+            return ExchangeRequestResponse.from(request,userId);
         finish(request, userId);
         return ExchangeRequestResponse.from(request, userId);
     }
@@ -300,6 +306,7 @@ public class ExchangeService {
             throw ApiException.badRequest("Wrong code, "
                     + Math.max(0, MAX_HANDOVER_ATTEMPTS - request.getHandoverAttempts()) + " attempt(s) left");
         }
+        if (request.getItem().getItemType()==ItemType.SALE) escrow.beforeCode(request.getId());
         request.setHandoverCodeHash(null);
         request.setHandoverCodeExpiresAt(null);
         request.setHandoverVerified(true);
@@ -443,7 +450,8 @@ public class ExchangeService {
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(Item::getId))
                 .forEach(item -> entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE));
-        entityManager.refresh(request);
+        if (request.getItem().getItemType()==ItemType.SALE) entityManager.refresh(request, LockModeType.PESSIMISTIC_WRITE);
+        else entityManager.refresh(request);
         return request;
     }
 

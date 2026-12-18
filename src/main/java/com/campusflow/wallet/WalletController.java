@@ -53,7 +53,7 @@ public class WalletController {
     @PostMapping(MINE + "/withdrawals")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void request(@CurrentUserId Long user, @RequestBody WithdrawalInput request) {
-        if (request.amount() == null || !request.amount().matches("[1-9][0-9]{0,5}"))
+        if (request.amount() == null || !request.amount().matches("[1-9][0-9]{0,15}"))
             throw com.campusflow.common.exception.ApiException.badRequest("Nhập số tiền nguyên dương.");
         service.request(user,new WalletService.Request(request.bankId(), Long.parseLong(request.amount()),request.key()));
     }

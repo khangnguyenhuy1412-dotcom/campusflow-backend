@@ -32,6 +32,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @EntityGraph(attributePaths = {"payer", "payee"})
     List<Payment> findByExchangeRequestIdOrderByIdDesc(Long exchangeRequestId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<Payment> findByExchangeRequestIdAndStatusIn(Long exchangeRequestId, Collection<PaymentStatus> statuses);
 
     @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
@@ -40,9 +41,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Page<Payment> findForUser(@Param("userId") Long userId, Pageable pageable);
 
     @Modifying
-    @Query("""
-            update Payment p set p.status = com.campusflow.payment.entity.PaymentStatus.EXPIRED, p.closedAt = :now
-            where p.status = com.campusflow.payment.entity.PaymentStatus.PENDING and p.expiresAt < :now
-            """)
+    @Query(value = """
+            UPDATE payments p SET status='EXPIRED', closed_at=:now, version=version+1
+            WHERE status='PENDING' AND expires_at < :now AND NOT EXISTS
+              (SELECT 1 FROM sim_escrows e WHERE e.payment_id=p.id AND e.state IN ('REPORTED','CANCEL_REVIEW'))
+            """, nativeQuery=true)
     int expirePending(@Param("now") Instant now);
 }

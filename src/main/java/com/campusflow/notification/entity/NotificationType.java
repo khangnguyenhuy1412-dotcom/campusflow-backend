@@ -43,7 +43,8 @@ public enum NotificationType {
     /** Someone offered help for the user's urgent request. */
     URGENT_RESPONSE(false),
     /** The requester picked the user as helper (contact details are now shared). */
-    URGENT_HELPER_CHOSEN(false);
+    URGENT_HELPER_CHOSEN(false),
+    ESCROW_UPDATED(false);
 
     private final boolean emailed;
 

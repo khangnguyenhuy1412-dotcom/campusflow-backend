@@ -46,6 +46,21 @@ public class WalletService {
                 """, actor, id, action, available, held, detail, user);
     }
 
+    // The caller locks the payment. The unique payment_id also prevents a second distribution.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void creditEscrow(com.campusflow.payment.entity.Payment payment, boolean refund) {
+        long user = (refund ? payment.getPayer() : payment.getPayee()).getId();
+        long amount = payment.getAmount().longValueExact();
+        db.update("INSERT INTO sim_wallets(user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id=user_id",user);
+        if (db.update("UPDATE sim_wallets SET available=available+? WHERE user_id=? AND available+held+?<=9007199254740991",
+                amount,user,amount) != 1) throw ApiException.conflict("Vượt giới hạn số dư mô phỏng.");
+        db.update("""
+                INSERT INTO sim_wallet_events(user_id,actor_id,payment_id,action,available_delta,
+                    held_delta,available_after,held_after,detail)
+                SELECT user_id,0,?,?,?,0,available,held,? FROM sim_wallets WHERE user_id=?
+                """, payment.getId(),refund ? "ESCROW_REFUND" : "ESCROW_SALE",amount,payment.getTxnRef(),user);
+    }
+
     public void demo(long user) {
         lock(user);
         if (db.update("UPDATE sim_wallets SET funded=1 WHERE user_id=? AND funded=0", user) != 1)
@@ -108,7 +123,7 @@ public class WalletService {
 
     public void request(long user, Request input) {
         long amount = input.amount();
-        if (amount <= 0 || amount > DEMO || input.key() == null)
+        if (amount <= 0 || amount > 9_007_199_254_740_991L || input.key() == null)
             throw ApiException.badRequest("Số tiền hoặc mã yêu cầu không hợp lệ.");
         lock(user);
         var previous = db.query("""

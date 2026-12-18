@@ -62,6 +62,7 @@ public class DisputeService {
     private static final String FOLDER = "evidence";
 
     private final DisputeRepository disputeRepository;
+    private final com.campusflow.payment.service.EscrowService escrow;
     private final EvidenceFileRepository evidenceRepository;
     private final ExchangeRequestRepository exchangeRepository;
     private final ReportRepository reportRepository;
@@ -124,6 +125,7 @@ public class DisputeService {
 
     @Transactional
     public DisputeResponse open(Long userId, Long exchangeRequestId, OpenDisputeRequest request) {
+        escrow.lockExchange(exchangeRequestId);
         ExchangeRequest exchange = loadAsParticipant(userId, exchangeRequestId);
         if (!exchange.isRequester(userId)) {
             throw ApiException.forbidden("Only the buyer or receiver can open a complaint");
@@ -137,6 +139,7 @@ public class DisputeService {
         if (disputeRepository.findByExchangeRequestId(exchangeRequestId).isPresent()) {
             throw ApiException.conflict("A complaint about this deal already exists");
         }
+        escrow.freeze(exchangeRequestId,userId);
         Dispute dispute = disputeRepository.save(Dispute.builder()
                 .exchangeRequest(exchange).reason(request.reason()).description(request.description().strip()).build());
         notificationService.create(NotificationMessages.forDisputeOpened(dispute));

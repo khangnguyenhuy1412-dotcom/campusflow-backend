@@ -51,7 +51,7 @@ public class PaymentController {
         return paymentService.get(userId, txnRef);
     }
 
-    @Operation(summary = "Simulated bank page: the buyer chooses whether the payment succeeds")
+    @Operation(summary = "Legacy simulated checkout only (payments started before escrow integration)")
     @RateLimit(policy = RateLimitPolicy.CREATE_CONTENT, key = RateLimit.Key.USER)
     @PostMapping("/api/payments/{txnRef}/mock-result")
     public PaymentResponse mockResult(@CurrentUserId Long userId, @PathVariable String txnRef,
