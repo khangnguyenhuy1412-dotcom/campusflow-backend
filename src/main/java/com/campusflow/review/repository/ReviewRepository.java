@@ -26,6 +26,26 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             from Review r
             where r.reviewee.id = :userId and r.hidden = false and r.exchangeRequest.handoverVerified = true
               and r.exchangeRequest.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED
+              and not exists (
+                  select 1 from Payment p
+                  where p.exchangeRequest.id = r.exchangeRequest.id and p.status = com.campusflow.payment.entity.PaymentStatus.REFUNDED
+              )
+              and not exists (
+                  select 1 from Dispute d
+                  where d.exchangeRequest.id = r.exchangeRequest.id
+                    and d.status in (com.campusflow.dispute.entity.DisputeStatus.OPEN,
+                                     com.campusflow.dispute.entity.DisputeStatus.RESOLVED_FOR_BUYER)
+              )
+              and not exists (
+                  select 1 from Report rep
+                  where rep.targetType = com.campusflow.moderation.entity.ReportTargetType.ITEM
+                    and (rep.targetItem = r.exchangeRequest.item or (r.exchangeRequest.offeredItem is not null and rep.targetItem = r.exchangeRequest.offeredItem))
+                    and rep.reason in (com.campusflow.moderation.entity.ReportReason.SCAM,
+                                       com.campusflow.moderation.entity.ReportReason.COUNTERFEIT)
+                    and rep.status = com.campusflow.moderation.entity.ReportStatus.RESOLVED
+                    and rep.action in (com.campusflow.moderation.entity.ModerationAction.REMOVE_ITEM,
+                                       com.campusflow.moderation.entity.ModerationAction.BAN_USER)
+              )
             """)
     VerifiedRating verifiedRating(@Param("userId") Long userId);
 

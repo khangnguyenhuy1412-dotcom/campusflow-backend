@@ -62,6 +62,26 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
             from ExchangeRequest e
             where e.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED and e.handoverVerified = true
               and (e.item.owner.id = :userId or e.requester.id = :userId)
+              and not exists (
+                  select 1 from Payment p
+                  where p.exchangeRequest.id = e.id and p.status = com.campusflow.payment.entity.PaymentStatus.REFUNDED
+              )
+              and not exists (
+                  select 1 from Dispute d
+                  where d.exchangeRequest.id = e.id
+                    and d.status in (com.campusflow.dispute.entity.DisputeStatus.OPEN,
+                                     com.campusflow.dispute.entity.DisputeStatus.RESOLVED_FOR_BUYER)
+              )
+              and not exists (
+                  select 1 from Report rep
+                  where rep.targetType = com.campusflow.moderation.entity.ReportTargetType.ITEM
+                    and (rep.targetItem = e.item or (e.offeredItem is not null and rep.targetItem = e.offeredItem))
+                    and rep.reason in (com.campusflow.moderation.entity.ReportReason.SCAM,
+                                       com.campusflow.moderation.entity.ReportReason.COUNTERFEIT)
+                    and rep.status = com.campusflow.moderation.entity.ReportStatus.RESOLVED
+                    and rep.action in (com.campusflow.moderation.entity.ModerationAction.REMOVE_ITEM,
+                                       com.campusflow.moderation.entity.ModerationAction.BAN_USER)
+              )
             """)
     VerifiedCounts verifiedCounts(@Param("userId") Long userId);
 
@@ -77,6 +97,26 @@ public interface ExchangeRequestRepository extends JpaRepository<ExchangeRequest
             from ExchangeRequest e
             where e.status = com.campusflow.exchange.entity.ExchangeStatus.COMPLETED and e.handoverVerified = true
               and (e.item.owner.id = :userId or e.requester.id = :userId)
+              and not exists (
+                  select 1 from Payment p
+                  where p.exchangeRequest.id = e.id and p.status = com.campusflow.payment.entity.PaymentStatus.REFUNDED
+              )
+              and not exists (
+                  select 1 from Dispute d
+                  where d.exchangeRequest.id = e.id
+                    and d.status in (com.campusflow.dispute.entity.DisputeStatus.OPEN,
+                                     com.campusflow.dispute.entity.DisputeStatus.RESOLVED_FOR_BUYER)
+              )
+              and not exists (
+                  select 1 from Report rep
+                  where rep.targetType = com.campusflow.moderation.entity.ReportTargetType.ITEM
+                    and (rep.targetItem = e.item or (e.offeredItem is not null and rep.targetItem = e.offeredItem))
+                    and rep.reason in (com.campusflow.moderation.entity.ReportReason.SCAM,
+                                       com.campusflow.moderation.entity.ReportReason.COUNTERFEIT)
+                    and rep.status = com.campusflow.moderation.entity.ReportStatus.RESOLVED
+                    and rep.action in (com.campusflow.moderation.entity.ModerationAction.REMOVE_ITEM,
+                                       com.campusflow.moderation.entity.ModerationAction.BAN_USER)
+              )
             """)
     List<VerifiedDeal> findVerifiedDeals(@Param("userId") Long userId);
 
