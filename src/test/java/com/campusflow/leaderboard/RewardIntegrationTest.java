@@ -80,4 +80,35 @@ class RewardIntegrationTest extends IntegrationTest {
         assertThatThrownBy(()->rewards.use(partner,promo,"USE",item)).isInstanceOf(ApiException.class);
         assertThatThrownBy(()->rewards.redeem(user,"PASS",120,UUID.randomUUID())).isInstanceOf(ApiException.class);
     }
+
+    @Test
+    @Transactional
+    void passCannotBeUsedWhileForestIsStillActive() {
+        LocalDate week=RewardPeriods.lastWeek().minusWeeks(2);
+        jdbcTemplate.update("INSERT INTO users(email,password,full_name,is_verified) VALUES ('pass-test@test.dev','test','PassUser',1)");
+        long user=jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        jdbcTemplate.update("INSERT INTO users(email,password,full_name,is_verified) VALUES ('pass-partner@test.dev','test','PassPartner',1)");
+        long partner=jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        for(int i=0;i<3;i++) {
+            jdbcTemplate.update("INSERT INTO items(user_id,category_id,title,description,item_type,status) VALUES (?,1,'Book','Book','GIVEAWAY','COMPLETED')",user);
+            jdbcTemplate.update("""
+                    INSERT INTO exchange_requests(item_id,requester_id,status,handover_verified,completed_at)
+                    VALUES (LAST_INSERT_ID(),?,'COMPLETED',1,?)
+                    """,partner,Timestamp.from(week.atStartOfDay(RankingRules.ZONE).toInstant()));
+        }
+        boards.refresh();
+        var p=periods.preview(week);
+        periods.approve(partner,week,p.hash());
+        // User has 135 mature CP and an active READY FOREST grant from Top 1.
+        rewards.redeem(user,"PASS",120,UUID.randomUUID());
+        long passId=rewards.wallet(user).grants().stream().filter(g->g.code().equals("PASS")).findFirst().orElseThrow().id();
+        long forestId=rewards.wallet(user).grants().stream().filter(g->g.code().equals("FOREST")).findFirst().orElseThrow().id();
+        assertThatThrownBy(()->rewards.use(user,passId,"USE",null)).isInstanceOf(ApiException.class);
+        assertThat(rewards.wallet(user).grants().stream().filter(g->g.id()==passId).findFirst().orElseThrow().state()).isEqualTo("OWNED");
+        // Once the existing FOREST expires, PASS can be used cleanly.
+        jdbcTemplate.update("UPDATE reward_grants SET expires_at=CURRENT_TIMESTAMP - INTERVAL 1 MINUTE WHERE id=?",forestId);
+        rewards.use(user,passId,"USE",null);
+        assertThat(rewards.wallet(user).grants().stream().filter(g->g.id()==passId).findFirst().orElseThrow().state()).isEqualTo("USED");
+        assertThat(rewards.wallet(user).grants().stream().filter(g->g.code().equals("FOREST") && g.state().equals("OWNED")).count()).isOne();
+    }
 }

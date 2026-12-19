@@ -150,6 +150,12 @@ public class RewardService {
             }
             db.update("UPDATE reward_grants SET equipped=? WHERE id=?",action.equals("EQUIP"),id);
         } else if ("USE".equals(action) && g.kind().equals("PASS")) {
+            if (!db.queryForList("""
+                    SELECT id FROM reward_grants WHERE user_id=? AND code='FOREST'
+                    AND state IN ('READY','OWNED') AND expires_at>CURRENT_TIMESTAMP
+                    """, Long.class, user).isEmpty()) {
+                throw ApiException.conflict("Bạn đang sở hữu chủ đề Rừng thông.");
+            }
             Product theme=catalog().stream().filter(p->p.code().equals("FOREST") && p.enabled()).findFirst()
                     .orElseThrow(()->ApiException.conflict("Chủ đề tạm ngừng cấp."));
             issue(user,theme,null,"Đổi voucher","pass-"+id,0,user);

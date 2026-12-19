@@ -185,4 +185,46 @@ class BadgesIntegrationTest extends IntegrationTest {
                 "exchangePreference", "Giáo trình", "itemType", "EXCHANGE", "condition", "USED"))))
                 .andExpect(status().isCreated())).path("id").asLong();
     }
+
+    @Test
+    void refundedDisputedAndScamDealsDoNotCountForBadges() throws Exception {
+        TestUser owner = registerVerifiedUser("BadgeOwner");
+        TestUser buyer = registerVerifiedUser("BadgeBuyer");
+
+        long deal1 = giveAway(owner, buyer, true);
+        review(buyer, deal1);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isTrue();
+        assertThat(badge(owner, "TRUSTED_MEMBER").path("progress").asInt()).isEqualTo(1);
+
+        // Open dispute excludes both deal and review from badge eligibility.
+        jdbcTemplate.update("INSERT INTO disputes(exchange_request_id, reason, description, status) VALUES (?, 'DAMAGED', 'Hàng lỗi', 'OPEN')", deal1);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isFalse();
+        assertThat(badge(owner, "TRUSTED_MEMBER").path("progress").asInt()).isZero();
+
+        // Resolving for seller restores eligibility; resolving for buyer removes it again.
+        jdbcTemplate.update("UPDATE disputes SET status = 'RESOLVED_FOR_SELLER' WHERE exchange_request_id = ?", deal1);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isTrue();
+        jdbcTemplate.update("UPDATE disputes SET status = 'RESOLVED_FOR_BUYER' WHERE exchange_request_id = ?", deal1);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isFalse();
+
+        // A refunded payment excludes the deal from badges.
+        long deal2 = giveAway(owner, buyer, true);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isTrue();
+        jdbcTemplate.update("""
+                INSERT INTO payments(exchange_request_id, payer_id, payee_id, amount, provider, txn_ref, status, expires_at)
+                VALUES (?, ?, ?, 100000, 'MOCK', ?, 'REFUNDED', NOW())
+                """, deal2, buyer.id(), owner.id(), "REFUND-BADGE-" + deal2);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isFalse();
+
+        // A resolved SCAM report removing the item also excludes the deal.
+        long deal3 = giveAway(owner, buyer, true);
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isTrue();
+        long item3 = jdbcTemplate.queryForObject("SELECT item_id FROM exchange_requests WHERE id = ?", Long.class, deal3);
+        jdbcTemplate.update("""
+                INSERT INTO reports(reporter_id, target_type, target_item_id, target_user_id, reason, status, action)
+                VALUES (?, 'ITEM', ?, ?, 'SCAM', 'RESOLVED', 'REMOVE_ITEM')
+                """, buyer.id(), item3, owner.id());
+        assertThat(badge(owner, "FIRST_DEAL").path("earned").asBoolean()).isFalse();
+        assertThat(read(mockMvc.perform(get("/api/users/{id}", owner.id()))).path("verifiedDeals").asInt()).isZero();
+    }
 }
