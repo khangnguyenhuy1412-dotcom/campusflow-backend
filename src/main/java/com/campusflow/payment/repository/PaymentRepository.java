@@ -42,9 +42,17 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     @Modifying
     @Query(value = """
-            UPDATE payments p SET status='EXPIRED', closed_at=:now, version=version+1
+            UPDATE payments p SET status='EXPIRED', closed_at=:closed, version=version+1
             WHERE status='PENDING' AND expires_at < :now AND NOT EXISTS
               (SELECT 1 FROM sim_escrows e WHERE e.payment_id=p.id AND e.state IN ('REPORTED','CANCEL_REVIEW'))
             """, nativeQuery=true)
-    int expirePending(@Param("now") Instant now);
+    int expirePending(@Param("now") Instant now, @Param("closed") Instant closed);
+
+    @Modifying
+    @Query(value = """
+            UPDATE sim_escrows e JOIN payments p ON p.id=e.payment_id
+            SET e.state='EXPIRED'
+            WHERE p.status='EXPIRED' AND p.closed_at=:closed AND e.state='CREATED'
+            """, nativeQuery=true)
+    int expireUnreported(@Param("closed") Instant closed);
 }

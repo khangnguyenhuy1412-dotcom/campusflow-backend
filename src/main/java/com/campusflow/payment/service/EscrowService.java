@@ -43,8 +43,7 @@ public class EscrowService {
                       String receipt, String reference, Long checkedBy, String note, Instant closedAt) {}
 
     private static Instant instant(ResultSet r, int index) throws SQLException {
-        var value=r.getBigDecimal(index);
-        return value==null ? null : Instant.ofEpochSecond(value.longValue(),value.remainder(java.math.BigDecimal.ONE).movePointRight(9).longValue());
+        return WalletQueries.fromEpoch(r.getBigDecimal(index));
     }
 
     // All mutating paths take the exchange lock before reading the payment and escrow.
@@ -60,6 +59,8 @@ public class EscrowService {
                 """,Long.class,ref);
         if (ids.isEmpty()) throw ApiException.notFound("Không tìm thấy lệnh trung gian.");
         lockExchange(ids.getFirst());
+        // Serialize a transfer report with the nightly bulk expiry, which locks payments directly.
+        db.queryForObject("SELECT id FROM payments WHERE txn_ref=? FOR UPDATE",Long.class,ref);
         return payments.findByTxnRef(ref).orElseThrow();
     }
 

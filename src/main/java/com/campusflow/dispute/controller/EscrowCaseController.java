@@ -27,9 +27,9 @@ public class EscrowCaseController {
     private static final String PARTY="/api/exchange-requests/{id}/escrow-case";
 
     @GetMapping(STAFF)
-    public EscrowCaseQueries.Queue queue(@RequestParam(defaultValue="0") int page,
+    public EscrowCaseQueries.Queue queue(@CurrentUserId Long actor, @RequestParam(defaultValue="0") int page,
                                          @RequestParam(defaultValue="false") boolean closed) {
-        return queries.queue(page,closed);
+        return queries.queue(actor,page,closed);
     }
 
     private ResponseEntity<EscrowCaseQueries.Detail> result(long id, long actor, boolean staff) {

@@ -15,6 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class WalletQueries {
     private final JdbcTemplate db;
 
+    // SQL TIMESTAMPs are instants. Use epoch seconds to avoid applying the JVM zone
+    // a second time when the MySQL session and the application run in different zones.
+    public static Instant fromEpoch(java.math.BigDecimal seconds) {
+        return seconds==null ? null : Instant.ofEpochSecond(seconds.longValue(),
+                seconds.remainder(java.math.BigDecimal.ONE).movePointRight(9).longValue());
+    }
+
     static void requireMember(JdbcTemplate db, long user) {
         if (db.queryForList("""
                 SELECT id FROM users WHERE id=? AND is_active=1 AND is_verified=1
@@ -59,22 +66,22 @@ public class WalletQueries {
     private List<Withdrawal> orders(Long user, String state, int page) {
         return db.query("""
                 SELECT w.id,w.user_id,u.full_name,w.destination,w.amount,w.status,w.operator_id,
-                       w.reference_no,w.note,w.created_at
+                       w.reference_no,w.note,UNIX_TIMESTAMP(w.created_at)
                 FROM sim_withdrawals w JOIN users u ON u.id=w.user_id
                 WHERE (? IS NULL OR w.user_id=?) AND (? IS NULL OR w.status=?)
                 ORDER BY w.id DESC LIMIT 21 OFFSET ?
                 """, (r,i) -> new Withdrawal(r.getLong(1),r.getLong(2),r.getString(3),r.getString(4),
                         r.getLong(5),r.getString(6),r.getObject(7,Long.class),r.getString(8),r.getString(9),
-                        r.getTimestamp(10).toInstant()),user,user,state,state,offset(page));
+                        fromEpoch(r.getBigDecimal(10))),user,user,state,state,offset(page));
     }
 
     private List<Event> events(Long user, int page) {
         return db.query("""
-                SELECT * FROM sim_wallet_events WHERE (? IS NULL OR user_id=?) ORDER BY id DESC LIMIT 21 OFFSET ?
+                SELECT *,UNIX_TIMESTAMP(created_at) AS event_epoch FROM sim_wallet_events WHERE (? IS NULL OR user_id=?) ORDER BY id DESC LIMIT 21 OFFSET ?
                 """, (r,i) -> new Event(r.getLong("id"),r.getLong("user_id"),r.getLong("actor_id"),
                         r.getObject("withdrawal_id",Long.class),r.getString("action"),r.getLong("available_delta"),
                         r.getLong("held_delta"),r.getLong("available_after"),r.getLong("held_after"),
-                        r.getString("detail"),r.getTimestamp("created_at").toInstant()),user,user,offset(page));
+                        r.getString("detail"),fromEpoch(r.getBigDecimal("event_epoch"))),user,user,offset(page));
     }
 
     public Member member(long user, int page) {

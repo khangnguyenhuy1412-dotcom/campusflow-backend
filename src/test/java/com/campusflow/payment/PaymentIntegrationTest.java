@@ -523,4 +523,184 @@ class PaymentIntegrationTest extends IntegrationTest {
         staff(d,admin,"PAY_SELLER",204);
         assertThat(wallets.member(d.seller().id(),0).events()).hasSize(1);
     }
+
+    @Autowired private com.campusflow.wallet.FinanceAudit audit;
+    @Autowired private com.campusflow.payment.service.EscrowSchedule schedule;
+
+    private com.campusflow.wallet.FinanceAudit.Line lookup(TestUser admin,String ref) {
+        var report=audit.report(admin.id(),ref,com.campusflow.wallet.FinanceAudit.Filter.ALL,0);
+        assertThat(report.total()).isOne();
+        return report.rows().getFirst();
+    }
+
+    @Test
+    void readOnlyAuditLocatesBrokenCreditAndRecipientWithoutChangingMoney() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        var ref=lookup(admin,"#"+d.requestId()).ref();
+        assertThat(lookup(admin,ref).followUp()).isEqualTo("REVIEW");
+        staff(d,admin,"TAKE",204);
+        staff(d,admin,"PAY_SELLER",204);
+        var line=lookup(admin,ref);
+        assertThat(line.issue()).isNull();
+        assertThat(line.actual()).isEqualTo(line.amount());
+        assertThat(line.userId()).isEqualTo(d.seller().id());
+        assertThat(lookup(admin,line.bankRef()).ref()).isEqualTo(ref);
+        var history=audit.timeline(admin.id(),com.campusflow.wallet.FinanceAudit.Source.PAYMENT,line.id(),0);
+        assertThat(history).extracting(e->e.action()).contains("TAKE","PAY_SELLER","CASE_SALE","RELEASED");
+        assertThat(history.getFirst().at()).isEqualTo(line.updatedAt());
+        assertThat(line.updatedAt()).isBetween(Instant.now().minusSeconds(120),Instant.now().plusSeconds(5));
+        // Controlled fault injection, always restore the fixture for the shared test database.
+        Long ledger=jdbcTemplate.queryForObject("SELECT id FROM sim_wallet_events WHERE payment_id=?",Long.class,line.id());
+        try {
+            jdbcTemplate.update("UPDATE sim_wallet_events SET available_delta=available_delta-1 WHERE id=?",ledger);
+            assertThat(lookup(admin,ref).issue()).isEqualTo("AMOUNT");
+            assertThat(lookup(admin,"U-"+d.seller().id()).issue()).isEqualTo("BALANCE");
+            jdbcTemplate.update("UPDATE sim_wallet_events SET payment_id=NULL WHERE id=?",ledger);
+            assertThat(lookup(admin,ref).issue()).isEqualTo("NO_CREDIT");
+            jdbcTemplate.update("INSERT INTO sim_wallets(user_id) VALUES (?)",d.buyer().id());
+            jdbcTemplate.update("UPDATE sim_wallet_events SET payment_id=?,user_id=? WHERE id=?",line.id(),d.buyer().id(),ledger);
+            assertThat(lookup(admin,ref).issue()).isEqualTo("RECIPIENT");
+            assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(510000);
+        } finally {
+            jdbcTemplate.update("UPDATE sim_wallet_events SET payment_id=?,user_id=?,available_delta=? WHERE id=?",
+                    line.id(),d.seller().id(),line.amount(),ledger);
+        }
+        assertThat(lookup(admin,ref).issue()).isNull();
+    }
+
+    @Test
+    void bulkExpiryKeepsReportedAttemptsAndClosesBothUnreportedRecords() throws Exception {
+        TestUser admin=admin();
+        Deal a=acceptedDeal("SALE",270000),b=acceptedDeal("SALE",280000);
+        String unreported=begin(a),reported=begin(b);
+        report(b,reported);
+        jdbcTemplate.update("UPDATE payments SET expires_at=NOW()-INTERVAL 1 HOUR WHERE txn_ref IN (?,?)",unreported,reported);
+        paymentService.expireAbandoned(Instant.now());
+        var expired=lookup(admin,unreported);
+        assertThat(expired.state()).isEqualTo("EXPIRED");
+        assertThat(expired.issue()).isNull();
+        assertThat(lookup(admin,reported).state()).isEqualTo("REPORTED");
+        check(admin,reported,204);
+        assertThat(lookup(admin,reported).issue()).isNull();
+    }
+
+    @Test
+    void revokedModeratorCannotReadOrTakeCasesUsingTheOldSession() throws Exception {
+        var admin=admin();
+        var mod=withRole(registerVerifiedUser("FormerMod"),"ROLE_MODERATOR");
+        Deal d=held(admin,true);
+        mockMvc.perform(as(mod,get(CASES))).andExpect(status().isOk());
+        jdbcTemplate.update("DELETE FROM user_roles WHERE user_id=? AND role_id=(SELECT id FROM roles WHERE name='ROLE_MODERATOR')",mod.id());
+        mockMvc.perform(as(mod,get(CASES))).andExpect(status().isForbidden());
+        mockMvc.perform(as(mod,get(CASES+"/"+d.requestId()))).andExpect(status().isForbidden());
+        staff(d,mod,"TAKE",403);
+        Long disputeId=jdbcTemplate.queryForObject("SELECT id FROM disputes WHERE exchange_request_id=?",Long.class,d.requestId());
+        String path="/api/moderation/disputes";
+        for (String suffix : java.util.List.of("", "/"+disputeId, "/"+disputeId+"/chat", "/"+disputeId+"/tickets")) {
+            mockMvc.perform(as(mod,get(path+suffix))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(as(mod,withJson(post(path+"/"+disputeId+"/resolve"),Map.of("buyerWins",true))))
+                .andExpect(status().isForbidden());
+        staff(d,admin,"TAKE",204);
+    }
+
+    private java.util.List<Integer> parallel(java.util.concurrent.Callable<Integer> a,
+                                            java.util.concurrent.Callable<Integer> b) throws Exception {
+        var start=new java.util.concurrent.CyclicBarrier(2);
+        try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(() -> { start.await(); return a.call(); });
+            var second=pool.submit(() -> { start.await(); return b.call(); });
+            return java.util.List.of(first.get(),second.get());
+        }
+    }
+
+    @Test
+    void concurrentCancelAndCodeHaveOneOutcome() throws Exception {
+        Deal d=acceptedDeal("SALE",240000);
+        String ref=begin(d);
+        var admin=admin();
+        report(d,ref);
+        check(admin,ref,204);
+        String url="/api/exchange-requests/"+d.requestId();
+        String code=read(mockMvc.perform(as(d.seller(),post(url+"/handover-code")))).path("code").asString();
+        var statuses=parallel(
+                () -> mockMvc.perform(as(d.buyer(),post(url+"/cancel"))).andReturn().getResponse().getStatus(),
+                () -> mockMvc.perform(as(d.buyer(),withJson(post(url+"/confirm-handover"),Map.of("code",code))))
+                        .andReturn().getResponse().getStatus());
+        assertThat(statuses).containsExactlyInAnyOrder(200,409);
+        var line=lookup(admin,ref);
+        assertThat(line.state()).isIn("WAITING","REFUNDED");
+        assertThat(line.issue()).isNull();
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(line.state().equals("REFUNDED") ? 240000 : 0);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isZero();
+    }
+
+    @Test
+    void overdueSchedulerRecoversAfterRollbackAndCannotPayTwice() throws Exception {
+        Deal d=acceptedDeal("SALE",230000);
+        String ref=begin(d);
+        var admin=admin();
+        report(d,ref);
+        check(admin,ref,204);
+        verifyHandover(d);
+        age(d,74);
+        assertThat(lookup(admin,ref).followUp()).isEqualTo("OVERDUE");
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.executeWithoutResult(status -> {
+            escrow.advance(ref);
+            status.setRollbackOnly();
+        });
+        assertThat(lookup(admin,ref).state()).isEqualTo("WAITING");
+        assertThat(wallets.member(d.seller().id(),0).events()).isEmpty();
+        schedule.run();
+        schedule.run();
+        assertThat(lookup(admin,ref).issue()).isNull();
+        assertThat(wallets.member(d.seller().id(),0).events()).hasSize(1);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(230000);
+    }
+
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Test
+    void deadlineAndComplaintCannotBothWin() throws Exception {
+        var admin=admin();
+        for (int hours : new int[]{71,73}) {
+            Deal d=acceptedDeal("SALE",330000);
+            String ref=begin(d);
+            report(d,ref);
+            check(admin,ref,204);
+            verifyHandover(d);
+            age(d,hours);
+            var result=parallel(() -> mockMvc.perform(as(d.buyer(),withJson(
+                    post("/api/exchange-requests/{id}/dispute",d.requestId()),
+                    Map.of("reason","DAMAGED","description","Tai nghe bị hỏng khi mở hộp"))))
+                    .andReturn().getResponse().getStatus(), () -> { escrow.advance(ref); return 0; });
+            assertThat(result.getFirst()).isEqualTo(hours<72 ? 201 : 409);
+            assertThat(lookup(admin,ref).state()).isEqualTo(hours<72 ? "FROZEN" : "RELEASED");
+            assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(hours<72 ? 0 : 330000);
+        }
+    }
+
+    @Test
+    void simultaneousReturnAndWaiverCannotRefundTwice() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        staff(d,admin,"REQUIRE_RETURN",204);
+        party(d,d.buyer(),"WAIVE","",200);
+        party(d,d.seller(),"WAIVE","",200);
+        String code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
+        var responses=parallel(
+                () -> mockMvc.perform(as(admin,withJson(post(CASES+"/"+d.requestId()),
+                        Map.of("action","WAIVED_REFUND","note","Hai bên đồng ý","confirmAmount",510000))))
+                        .andReturn().getResponse().getStatus(),
+                () -> mockMvc.perform(as(d.seller(),withJson(post(partyUrl(d)),Map.of("action","CONFIRM","text",code))))
+                        .andReturn().getResponse().getStatus());
+        assertThat(responses).contains(409).containsAnyOf(200,204);
+        assertThat(wallets.member(d.buyer().id(),0).events()).hasSize(1);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(510000);
+        assertThat(lookup(admin,"#"+d.requestId()).issue()).isNull();
+    }
 }

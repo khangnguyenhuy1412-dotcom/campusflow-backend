@@ -81,6 +81,7 @@ public class EscrowCaseService {
     }
 
     public void staff(long exchange, long actor, Command input) {
+        complaints.requireStaff(actor);
         if (input.action()==null) throw ApiException.badRequest("Thiếu thao tác.");
         Case c=lock(exchange,actor,true);
         StaffAction action=input.action();

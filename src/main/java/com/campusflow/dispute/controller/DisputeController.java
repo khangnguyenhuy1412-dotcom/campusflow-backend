@@ -92,14 +92,16 @@ public class DisputeController {
 
     @Operation(summary = "Moderators: complaints, open ones first")
     @GetMapping("/api/moderation/disputes")
-    public PageResponse<DisputeResponse> queue(@RequestParam(required = false) DisputeStatus status,
+    public PageResponse<DisputeResponse> queue(@CurrentUserId Long staffId, @RequestParam(required = false) DisputeStatus status,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        disputeService.requireStaff(staffId);
         return disputeService.queue(status, page, size);
     }
 
     @Operation(summary = "Moderators: one complaint with both sides' evidence")
     @GetMapping("/api/moderation/disputes/{id}")
-    public DisputeResponse detail(@PathVariable Long id) {
+    public DisputeResponse detail(@CurrentUserId Long staffId, @PathVariable Long id) {
+        disputeService.requireStaff(staffId);
         return disputeService.getForStaff(id);
     }
 
@@ -111,7 +113,8 @@ public class DisputeController {
 
     @Operation(summary = "Moderators: support conversations about this complaint (usually one per side)")
     @GetMapping("/api/moderation/disputes/{id}/tickets")
-    public List<TicketResponse> tickets(@PathVariable Long id) {
+    public List<TicketResponse> tickets(@CurrentUserId Long staffId, @PathVariable Long id) {
+        disputeService.requireStaff(staffId);
         disputeService.getForStaff(id);
         return supportService.ticketsForDispute(id);
     }

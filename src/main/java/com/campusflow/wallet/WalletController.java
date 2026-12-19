@@ -12,6 +12,19 @@ public class WalletController {
     private static final String ADMIN = "/api/admin/finance";
     private final WalletQueries queries;
     private final WalletService service;
+    private final FinanceAudit audit;
+
+    @GetMapping(ADMIN + "/audit")
+    public FinanceAudit.Report audit(@CurrentUserId Long actor, @RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="ALL") FinanceAudit.Filter filter, @RequestParam(defaultValue="0") int page) {
+        return audit.report(actor,search,filter,page);
+    }
+
+    @GetMapping(ADMIN + "/audit/{source}/{id}")
+    public java.util.List<FinanceAudit.Entry> timeline(@CurrentUserId Long actor,
+            @PathVariable FinanceAudit.Source source, @PathVariable long id, @RequestParam(defaultValue="0") int page) {
+        return audit.timeline(actor,source,id,page);
+    }
 
     @GetMapping(MINE)
     public WalletQueries.Member member(@CurrentUserId Long user, @RequestParam(defaultValue="0") int page) {

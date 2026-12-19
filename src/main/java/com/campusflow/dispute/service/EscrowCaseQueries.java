@@ -5,6 +5,7 @@ import com.campusflow.dispute.dto.DisputeDtos.DisputeResponse;
 import com.campusflow.dispute.dto.DisputeDtos.EvidenceResponse;
 import com.campusflow.dispute.repository.DisputeRepository;
 import com.campusflow.payment.repository.PaymentRepository;
+import com.campusflow.wallet.WalletQueries;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -52,7 +53,8 @@ public class EscrowCaseQueries {
                 r.getObject(14,Long.class),r.getString(15),r.getLong(16),r.getLong(17)),args);
     }
 
-    public Queue queue(int page, boolean closed) {
+    public Queue queue(long actor, int page, boolean closed) {
+        service.requireStaff(actor);
         if (page<0 || page>1000000) throw ApiException.badRequest("Trang không hợp lệ.");
         Totals totals=db.queryForObject("""
                 SELECT COUNT(*),SUM(d.status='OPEN' AND d.seller_response IS NULL),
@@ -70,19 +72,22 @@ public class EscrowCaseQueries {
     }
 
     public Detail detail(long exchange, long actor, boolean staff) {
+        if (staff) service.requireStaff(actor);
         var found=rows(staff,"("+ACTIVE+" OR c.stage='DONE') AND x.id=? AND (? OR b.id=? OR s.id=?)",
                 exchange,staff,actor,actor);
         if (found.isEmpty()) return null;
         Row row=found.getFirst();
+        if (staff && (actor==row.buyerId() || actor==row.sellerId()))
+            return detail(exchange,actor,false);
         var payment=payments.findById(row.paymentId()).orElseThrow();
         var complaint=disputes.findByExchangeRequestId(exchange);
         var evidence=service.evidenceOf(payment.getExchangeRequest(),complaint.map(d -> d.getCreatedAt()).orElse(null));
         var entries=db.query("""
-                SELECT action,detail,actor_id,created_at FROM sim_escrow_events WHERE payment_id=?
+                SELECT action,detail,actor_id,UNIX_TIMESTAMP(created_at) FROM sim_escrow_events WHERE payment_id=?
                 AND (? OR action NOT IN ('PROPOSE_BUYER','PROPOSE_SELLER')) ORDER BY id
                 """,(r,i) -> new Entry(r.getString(1),
                 "HELD".equals(r.getString(1)) ? null : r.getString(2),
-                staff ? r.getObject(3,Long.class) : null,r.getTimestamp(4).toInstant()),row.paymentId(),staff);
+                staff ? r.getObject(3,Long.class) : null,WalletQueries.fromEpoch(r.getBigDecimal(4))),row.paymentId(),staff);
         return new Detail(row,entries,complaint.map(d -> DisputeResponse.from(d,evidence)).orElse(null),evidence);
     }
 }

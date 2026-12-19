@@ -37,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -62,6 +63,7 @@ public class DisputeService {
     static final int MAX_DEAL_CHAT_MESSAGES = 500;
     private static final String FOLDER = "evidence";
 
+    private final JdbcTemplate db;
     private final DisputeRepository disputeRepository;
     private final com.campusflow.payment.service.EscrowService escrow;
     private final EvidenceFileRepository evidenceRepository;
@@ -74,6 +76,15 @@ public class DisputeService {
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
+
+    // Token roles can outlive a role change. Check the current staff assignment as well.
+    public void requireStaff(long actor) {
+        if (db.queryForList("""
+                SELECT u.id FROM users u JOIN user_roles ur ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id
+                WHERE u.id=? AND u.is_active=1 AND r.name IN ('ROLE_ADMIN','ROLE_MODERATOR')
+                """,Long.class,actor).isEmpty())
+            throw ApiException.forbidden("Tài khoản không còn quyền xử lý hồ sơ.");
+    }
 
     // ------------------------------------------------------------------ deal evidence
 
@@ -200,6 +211,7 @@ public class DisputeService {
      */
     @Transactional
     public List<DealChatMessage> dealChat(Long staffId, Long disputeId) {
+        requireStaff(staffId);
         Dispute dispute = load(disputeId);
         ExchangeRequest deal = dispute.getExchangeRequest();
         Long buyerId = deal.getRequester().getId();
@@ -219,6 +231,7 @@ public class DisputeService {
 
     @Transactional
     public DisputeResponse resolve(Long staffId, Long disputeId, boolean buyerWins, String note) {
+        requireStaff(staffId);
         Dispute dispute = load(disputeId);
         if (escrow.frozen(dispute.getExchangeRequest().getId()) || escrow.hasCase(dispute.getExchangeRequest().getId()))
             throw ApiException.conflict("Hãy xử lý khoản đang giữ trong hồ sơ trung gian.");

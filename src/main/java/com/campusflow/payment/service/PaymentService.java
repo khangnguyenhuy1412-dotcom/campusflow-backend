@@ -196,7 +196,11 @@ public class PaymentService {
     /** Nightly: attempts nobody finished are closed. */
     @Transactional
     public int expireAbandoned(Instant now) {
-        return paymentRepository.expirePending(now);
+        // payments.closed_at is a second-precision TIMESTAMP. Keep the expiry comparison precise.
+        Instant closed=now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        int expired=paymentRepository.expirePending(now,closed);
+        if (expired>0) paymentRepository.expireUnreported(closed);
+        return expired;
     }
 
     private Payment loadForParticipant(Long userId, String txnRef) {
