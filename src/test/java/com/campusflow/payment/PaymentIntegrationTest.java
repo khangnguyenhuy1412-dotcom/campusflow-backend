@@ -417,7 +417,7 @@ class PaymentIntegrationTest extends IntegrationTest {
         staff(d,admin,"TAKE",204);
         staff(d,admin,"REQUIRE_RETURN",204);
         age(d,80);
-        staff(d,admin,"PAY_SELLER",409);
+        staff(d,admin,"REQUIRE_RETURN",409);
         party(d,d.seller(),"ISSUE","",409);
         String code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
         party(d,d.buyer(),"CONFIRM",code,409);
@@ -433,6 +433,33 @@ class PaymentIntegrationTest extends IntegrationTest {
         assertThat(wallets.member(d.buyer().id(),0).balance().available()).isEqualTo(510000);
         assertThat(wallets.member(d.seller().id(),0).balance().available()).isZero();
         mockMvc.perform(as(d.buyer(),get(partyUrl(d)))).andExpect(jsonPath("$.row.verdict").value("RESOLVED_FOR_BUYER"));
+    }
+
+    @Test
+    void adminCanPaySellerWhenBuyerFailsToReturnAndInvalidatesReturnCode() throws Exception {
+        var admin=admin();
+        Deal d=held(admin,true);
+        staff(d,admin,"TAKE",204);
+        staff(d,admin,"REQUIRE_RETURN",204);
+        String code=party(d,d.buyer(),"ISSUE","",200).path("code").asString();
+        staff(d,admin,"PAY_SELLER",204);
+        party(d,d.seller(),"CONFIRM",code,409);
+        assertThat(wallets.member(d.seller().id(),0).balance().available()).isEqualTo(510000);
+        assertThat(wallets.member(d.buyer().id(),0).balance().available()).isZero();
+        assertThat(wallets.member(d.buyer().id(),0).frozen()).isZero();
+        mockMvc.perform(as(d.buyer(),get(partyUrl(d))))
+                .andExpect(jsonPath("$.row.stage").value("DONE"))
+                .andExpect(jsonPath("$.row.state").value("RELEASED"))
+                .andExpect(jsonPath("$.row.verdict").value("RESOLVED_FOR_SELLER"));
+        var line=lookup(admin,"#"+d.requestId());
+        assertThat(line.issue()).isNull();
+        assertThat(line.followUp()).isNull();
+        // A pre-existing RESOLVED_FOR_BUYER verdict must still block PAY_SELLER even in RETURN.
+        Deal locked=held(admin,true);
+        jdbcTemplate.update("UPDATE disputes SET status='RESOLVED_FOR_BUYER' WHERE exchange_request_id=?",locked.requestId());
+        staff(locked,admin,"TAKE",204);
+        staff(locked,admin,"REQUIRE_RETURN",204);
+        staff(locked,admin,"PAY_SELLER",409);
     }
 
     @Test

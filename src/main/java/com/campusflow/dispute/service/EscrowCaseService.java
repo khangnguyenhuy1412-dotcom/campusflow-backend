@@ -117,7 +117,8 @@ public class EscrowCaseService {
             require(refund==(c.dispute().getStatus()==DisputeStatus.RESOLVED_FOR_BUYER));
         if (c.returning()) {
             require((action==StaffAction.VERIFY_RETURN && "REFUSED".equals(c.row().stage())) ||
-                    action==StaffAction.WAIVED_REFUND);
+                    action==StaffAction.WAIVED_REFUND ||
+                    action==StaffAction.PAY_SELLER);
         }
         switch (action) {
             case NOT_DELIVERED -> require(c.review() && !c.deal().isHandoverVerified());
@@ -134,7 +135,7 @@ public class EscrowCaseService {
                 return;
             }
             case VERIFY_RETURN -> require("REFUSED".equals(c.row().stage()) && hasReturnProof(c));
-            case PAY_SELLER -> require(!c.returning());
+            case PAY_SELLER -> {}
             default -> throw ApiException.badRequest("Quyết định không hợp lệ.");
         }
         log(c,actor,action.name(),note,null);
