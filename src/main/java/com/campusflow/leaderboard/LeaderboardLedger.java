@@ -32,7 +32,7 @@ class LeaderboardLedger {
                 JOIN categories c ON c.id=i.category_id
                 JOIN users a ON a.id=i.user_id
                 JOIN users b ON b.id=e.requester_id
-                WHERE e.handover_verified=1 AND e.status='COMPLETED' AND e.completed_at <= ?
+                WHERE e.receiver_confirmed=1 AND e.status='COMPLETED' AND e.completed_at <= ?
                   AND a.is_active=1 AND b.is_active=1 AND a.is_verified=1 AND b.is_verified=1
                   AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.exchange_request_id=e.id AND p.status='REFUNDED')
                   AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.exchange_request_id=e.id
