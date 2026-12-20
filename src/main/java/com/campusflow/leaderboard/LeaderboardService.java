@@ -28,7 +28,7 @@ public class LeaderboardService {
     public enum Title { WEEKLY_STAR, TOP_TEN, COMMUNITY_AMBASSADOR, TOP_TRADER, THREE_WEEKS }
 
     public record Entry(int rank, int change, boolean newcomer, long userId, String fullName, String avatarUrl,
-                        String university, long score, Long recipients) {}
+                        String university, long score, Long recipients, String frame) {}
     public record Result(Instant start, Instant end, Instant refreshedAt, int total, List<Entry> entries, Entry me) {}
     public record Award(Title code, LocalDate weekStart) {}
 
@@ -89,6 +89,12 @@ public class LeaderboardService {
                 prior.put(row.id(), prior.size() + 1);
             }
         }
+        List<Long> visibleIds = new ArrayList<>();
+        for (int i = 0; i < current.size(); i++) {
+            Standing row = current.get(i);
+            if (i < limit || (viewer != null && viewer == row.id())) visibleIds.add(row.id());
+        }
+        Map<Long, String> frames = activeFrames(visibleIds);
         List<Entry> entries = new ArrayList<>();
         Entry me = null;
         for (int i = 0; i < current.size(); i++) {
@@ -98,12 +104,26 @@ public class LeaderboardService {
             int rank = i + 1;
             Entry entry = new Entry(rank, prior.getOrDefault(row.id(), rank) - rank, !prior.containsKey(row.id()),
                     row.id(), row.name(), row.avatar(), row.university(), row.score(),
-                    board == Board.COMMUNITY ? row.recipients() : null);
+                    board == Board.COMMUNITY ? row.recipients() : null, frames.get(row.id()));
             if (own) me = entry;
             if (rank <= limit) entries.add(entry);
         }
         return new Result(midnight(start).toInstant(), midnight(end).toInstant(),
                 refreshed == null ? null : refreshed.toInstant(), current.size(), entries, me);
+    }
+
+    private Map<Long, String> activeFrames(List<Long> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        String placeholders = String.join(",", java.util.Collections.nCopies(userIds.size(), "?"));
+        Map<Long, String> frames = new HashMap<>();
+        jdbc.query("""
+                SELECT g.user_id, g.code
+                FROM reward_grants g JOIN reward_catalog c ON c.code = g.code
+                WHERE g.equipped = 1 AND g.state = 'OWNED' AND g.expires_at > CURRENT_TIMESTAMP
+                  AND c.kind = 'FRAME' AND g.user_id IN (""" + placeholders + ")",
+                rs -> { frames.put(rs.getLong(1), rs.getString(2)); },
+                userIds.toArray());
+        return frames;
     }
 
     @Scheduled(fixedDelayString = "PT5M")

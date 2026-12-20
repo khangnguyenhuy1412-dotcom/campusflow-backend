@@ -61,6 +61,13 @@ class LeaderboardIntegrationTest extends IntegrationTest {
         assertThat(jdbcTemplate.queryForList("SELECT points FROM leaderboard_points WHERE exchange_id=? ORDER BY user_id", Integer.class, id))
                 .containsExactly(38, 33);
         assertThat(service.board(Board.ACTIVE, Period.WEEK, null, 10, a).me().score()).isEqualTo(38);
+        assertThat(service.board(Board.ACTIVE, Period.WEEK, null, 10, a).me().frame()).isNull();
+        jdbcTemplate.update("""
+                INSERT INTO reward_grants(user_id,code,origin,source_key,cost,duration_days,state,equipped,expires_at)
+                VALUES (?,'GOLD','Test','lb-frame-test',0,7,'OWNED',1,CURRENT_TIMESTAMP + INTERVAL 7 DAY)
+                """, a);
+        assertThat(service.board(Board.ACTIVE, Period.WEEK, null, 10, a).me().frame()).isEqualTo("GOLD");
+        jdbcTemplate.update("DELETE FROM reward_grants WHERE source_key='lb-frame-test'");
         assertThat(service.board(Board.ACTIVE, Period.MONTH, null, 50, b).me().score()).isEqualTo(33);
         assertThat(service.board(Board.TRADING, Period.WEEK, null, 10, a).me().score()).isOne();
         assertThat(service.board(Board.COMMUNITY, Period.WEEK, null, 10, a).me()).isNull();
