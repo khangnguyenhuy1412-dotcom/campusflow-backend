@@ -16,7 +16,7 @@ class RankingRulesTest {
                 new Deal(1, 1, 2, now, true, true, false, true, false),
                 new Deal(2, 2, 1, now, false, true, true, false, true),
                 new Deal(3, 1, 1, now, true, true, false, true, true)));
-        assertThat(rows).extracting(Score::points).containsExactly(38, 13, 30, 35);
+        assertThat(rows).extracting(Score::points).containsExactly(25, 13, 30, 35);
     }
 
     @Test

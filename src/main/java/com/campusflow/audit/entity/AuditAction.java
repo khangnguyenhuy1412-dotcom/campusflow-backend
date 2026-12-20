@@ -36,6 +36,10 @@ public enum AuditAction {
     PAYMENT_RELEASED,
     /** An admin took up, paid out, rejected or failed a wallet withdrawal. */
     WITHDRAWAL_DECIDED,
+    /** An admin added or changed a gift in the Campus Points store. */
+    GIFT_CONFIGURED,
+    /** An admin took up, delivered or rejected a gift redemption. */
+    GIFT_REDEMPTION_DECIDED,
     /** Staff settled a reported deal (money, sanctions, listing) in one decision. */
     CASE_DECIDED,
     /** Staff read the private messages between a reviewer and the reviewed person. */

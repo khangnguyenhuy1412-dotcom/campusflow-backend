@@ -55,16 +55,18 @@ class RewardIntegrationTest extends IntegrationTest {
         periods.approve(partner,week,p.hash());
         assertThat(periods.preview(week).approved()).isTrue();
         var w=rewards.wallet(user);
-        assertThat(w.earned()).isEqualTo(135);
+        // Three giveaway textbooks to the same person in one week: only two count, 5 + 2 + 3 points each
+        assertThat(w.earned()).isEqualTo(20);
         assertThat(w.grants()).hasSize(7);
         long frame=w.grants().stream().filter(g->g.code().equals("GOLD")).findFirst().orElseThrow().id();
         rewards.use(user,frame,"CLAIM",null);
         rewards.use(user,frame,"EQUIP",null);
         assertThat(rewards.profile(user)).containsExactly("GOLD");
+        rewards.configure("OCEAN",15,14,true,1);
         UUID key=UUID.randomUUID();
-        rewards.redeem(user,"OCEAN",50,key);
-        rewards.redeem(user,"OCEAN",50,key);
-        assertThat(rewards.wallet(user).spent()).isEqualTo(50);
+        rewards.redeem(user,"OCEAN",15,key);
+        rewards.redeem(user,"OCEAN",15,key);
+        assertThat(rewards.wallet(user).spent()).isEqualTo(15);
         rewards.use(user,rewards.wallet(user).grants().getFirst().id(),"EQUIP",null);
         assertThat(rewards.profile(user)).containsExactly("OCEAN");
         rewards.revoke(partner,frame,"test");
@@ -99,8 +101,9 @@ class RewardIntegrationTest extends IntegrationTest {
         boards.refresh();
         var p=periods.preview(week);
         periods.approve(partner,week,p.hash());
-        // User has 135 mature CP and an active READY FOREST grant from Top 1.
-        rewards.redeem(user,"PASS",120,UUID.randomUUID());
+        // User has 20 mature CP and an active READY FOREST grant from Top 1.
+        rewards.configure("PASS",20,30,true,1);
+        rewards.redeem(user,"PASS",20,UUID.randomUUID());
         long passId=rewards.wallet(user).grants().stream().filter(g->g.code().equals("PASS")).findFirst().orElseThrow().id();
         long forestId=rewards.wallet(user).grants().stream().filter(g->g.code().equals("FOREST")).findFirst().orElseThrow().id();
         assertThatThrownBy(()->rewards.use(user,passId,"USE",null)).isInstanceOf(ApiException.class);

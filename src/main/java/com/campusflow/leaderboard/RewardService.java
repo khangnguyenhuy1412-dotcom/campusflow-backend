@@ -80,21 +80,35 @@ public class RewardService {
                 """, (r,i) -> new Promotion(r.getLong(1),r.getString(2),r.getString(3)), viewer,viewer);
     }
 
-    // Derive credits from current verified rows, never from ranks or from the reputation score.
+    /**
+     * Campus Points come from current verified rows, never from ranks or the reputation score. A deal is
+     * worth 5; a giveaway adds only a little (+2, +3 more for a textbook) because a gift costs nothing to
+     * fake, while a deal paid through CampusFlow adds 15 because real money moved. At most two deals
+     * with the same person count per week, so two friends trading back and forth cannot farm points.
+     */
+    static final String CREDITS = """
+            SELECT COALESCE(SUM(IF(mature,cp,0)),0),COALESCE(SUM(IF(mature,0,cp)),0) FROM (
+              SELECT 5 + gift*2 + textbook*3 + settled*15 AS cp,
+                     completed_at <= CURRENT_TIMESTAMP - INTERVAL 72 HOUR AS mature,
+                     ROW_NUMBER() OVER (PARTITION BY partner_id, YEARWEEK(completed_at, 3)
+                                        ORDER BY settled DESC, completed_at, exchange_id) AS nth
+              FROM leaderboard_points WHERE user_id=? AND current_flag=1 AND points>0
+            ) credits WHERE nth <= 2
+            """;
+
     public Wallet wallet(long user) {
-        long[] totals = db.queryForObject("""
-                SELECT COALESCE(SUM(IF(mature,cp,0)),0),COALESCE(SUM(IF(mature,0,cp)),0) FROM (
-                  SELECT 10 + gift*15 + textbook*20 + settled*20 AS cp,
-                         completed_at <= CURRENT_TIMESTAMP - INTERVAL 72 HOUR AS mature
-                  FROM leaderboard_points WHERE user_id=? AND current_flag=1 AND points>0
-                ) credits
-                """, (r,i) -> new long[]{r.getLong(1),r.getLong(2)}, user);
+        long[] totals = db.queryForObject(CREDITS, (r,i) -> new long[]{r.getLong(1),r.getLong(2)}, user);
         List<Grant> inventory = db.query(GRANTS+" WHERE g.user_id=? ORDER BY g.id DESC",this::grant,user);
-        long spent = inventory.stream().mapToLong(Grant::cost).sum();
+        // Gifts from the store hold their points while waiting, being prepared or once delivered
+        Long gifts = db.queryForObject("""
+                SELECT COALESCE(SUM(cost),0) FROM reward_redemptions
+                WHERE user_id=? AND status IN ('PENDING','PROCESSING','DELIVERED')
+                """, Long.class, user);
+        long spent = inventory.stream().mapToLong(Grant::cost).sum() + (gifts == null ? 0 : gifts);
         return new Wallet(totals[0],totals[1],spent,catalog().stream().filter(Product::enabled).toList(),inventory);
     }
 
-    private void lockUser(long user) {
+    void lockUser(long user) {
         if (db.queryForList("""
                 SELECT id FROM users WHERE id=? AND is_active=1 AND is_verified=1
                 AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id

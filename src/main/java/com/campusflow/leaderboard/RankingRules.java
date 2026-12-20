@@ -59,7 +59,8 @@ final class RankingRules {
         boolean gift = owner && deal.gift;
         boolean book = gift && deal.textbook;
         boolean stars = owner ? deal.ownerStars : deal.requesterStars;
-        int points = 10 + (gift ? 15 : 0) + (book ? 5 : 0) + (deal.settled ? 20 : 0)
+        // A giveaway costs nothing to fake, so it adds little; a deal paid through CampusFlow moved real money
+        int points = 10 + (gift ? 5 : 0) + (book ? 2 : 0) + (deal.settled ? 20 : 0)
                 + (stars ? 5 : 0) + (first ? 3 : 0);
         return new Score(new Key(deal.id, owner ? deal.owner : deal.requester),
                 owner ? deal.requester : deal.owner, deal.completed, points, gift, book, deal.settled, stars, first);

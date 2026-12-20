@@ -73,7 +73,9 @@ public enum NotificationType {
     /** Emailed: money from a sale or a refund was added to the user's CampusFlow wallet. */
     WALLET_CREDITED(true),
     /** Emailed: a withdrawal was taken up, paid out, rejected or failed. */
-    WITHDRAWAL_UPDATED(true);
+    WITHDRAWAL_UPDATED(true),
+    /** Emailed: an admin took up, delivered or rejected a gift the student redeemed with Campus Points. */
+    GIFT_REDEMPTION_UPDATED(true);
 
     private final boolean emailed;
 
