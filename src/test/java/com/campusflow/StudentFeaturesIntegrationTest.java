@@ -112,6 +112,24 @@ class StudentFeaturesIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
     }
 
+    @Test
+    void itemsListedBeforeThePostAndInAnotherCategoryStillMatch() throws Exception {
+        TestUser seeker = registerVerifiedUser("EarlySeeker");
+        TestUser seller = registerVerifiedUser("EarlySeller");
+        String unique = "k" + System.nanoTime();
+        // Already on the market before the post exists, filed under category 1
+        long earlier = createItem(seller, "Bàn phím cơ " + unique, "SALE", 800000);
+
+        // The seeker files the post under another category
+        long postId = read(mockMvc.perform(as(seeker, withJson(post("/api/wanted-posts"), Map.of(
+                        "title", "Bàn phím cơ", "keywords", "ban phim " + unique, "categoryId", 2,
+                        "maxPrice", 1300000, "sameUniversityOnly", false))))
+                .andExpect(status().isCreated())).path("id").asLong();
+
+        JsonNode matches = read(mockMvc.perform(as(seeker, get("/api/wanted-posts/{id}/matches", postId))));
+        assertThat(ids(matches)).containsExactly(earlier);
+    }
+
     // ------------------------------------------------------------------ two-sided hand-over
 
     @Test

@@ -39,18 +39,17 @@ public interface WantedPostRepository extends JpaRepository<WantedPost, Long> {
     long countByUserIdAndStatusAndExpiresAtAfter(Long userId, WantedStatus status, Instant now);
 
     /**
-     * Open posts that could match a new item: same category or no category, not the item owner's
-     * own posts. Keyword, price and university checks are done in Java (see WantedMatchService).
+     * Open posts that could match a new item: not the item owner's own posts. Keyword, price and
+     * university checks are done in Java (see WantedMatchService). The post's category is not a
+     * filter: students often file the same thing under different categories.
      */
     @EntityGraph(attributePaths = {"user", "user.university"})
     @Query("""
-            select w from WantedPost w left join w.category c
+            select w from WantedPost w
             where w.status = com.campusflow.wanted.entity.WantedStatus.ACTIVE and w.expiresAt > :now
               and w.user.active = true and w.user.id <> :ownerId
-              and (c.id is null or c.id = :categoryId)
             """)
-    List<WantedPost> findCandidatesFor(@Param("now") Instant now, @Param("ownerId") Long ownerId,
-            @Param("categoryId") Long categoryId);
+    List<WantedPost> findCandidatesFor(@Param("now") Instant now, @Param("ownerId") Long ownerId);
 
     /** Records that a post was told about an item. Returns 1 the first time, 0 if already recorded. */
     @Modifying

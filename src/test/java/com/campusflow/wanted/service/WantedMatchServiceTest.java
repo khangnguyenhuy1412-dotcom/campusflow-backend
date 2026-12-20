@@ -40,9 +40,10 @@ class WantedMatchServiceTest {
     }
 
     @Test
-    void categoryMustMatchWhenSet() {
+    void categoryDoesNotStopAMatch() {
         User seller = User.builder().id(2L).build();
-        assertThat(matches(post(books, null, false), item(electronics, ItemType.GIVEAWAY, "0", seller))).isFalse();
+        // A post filed under one category still finds the same thing filed under another
+        assertThat(matches(post(books, null, false), item(electronics, ItemType.GIVEAWAY, "0", seller))).isTrue();
     }
 
     @Test

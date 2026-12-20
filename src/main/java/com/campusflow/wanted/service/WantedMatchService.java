@@ -26,8 +26,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Matches new listings against open "Cần tìm" posts and notifies each post owner once per item.
- * Candidate posts are narrowed in SQL (status, category); keywords, price, university and blocks
- * are checked here so the accent-insensitive rules are the same everywhere.
+ * Candidate posts are narrowed in SQL (status, owner); keywords, price, university and blocks
+ * are checked here so the accent-insensitive rules are the same everywhere. The post's category
+ * only orders the matches (see WantedPostService#currentMatches), it does not filter them:
+ * a keyboard filed under "Thiết bị điện tử" must still match a post filed under "Khác".
  */
 @Slf4j
 @Service
@@ -50,8 +52,7 @@ public class WantedMatchService {
 
     void notifyMatchingPosts(Item item) {
         String itemText = itemText(item);
-        List<WantedPost> candidates = wantedPostRepository.findCandidatesFor(
-                Instant.now(), item.getOwner().getId(), item.getCategory().getId());
+        List<WantedPost> candidates = wantedPostRepository.findCandidatesFor(Instant.now(), item.getOwner().getId());
         int notified = 0;
         for (WantedPost post : candidates) {
             if (matches(post, item, itemText)
@@ -66,9 +67,6 @@ public class WantedMatchService {
 
     /** Whether an item satisfies a post. {@code normalizedItemText} comes from {@link #itemText}. */
     static boolean matches(WantedPost post, Item item, String normalizedItemText) {
-        if (post.getCategory() != null && !post.getCategory().getId().equals(item.getCategory().getId())) {
-            return false;
-        }
         if (post.getMaxPrice() != null && item.getItemType() == ItemType.SALE
                 && item.getPrice().compareTo(post.getMaxPrice()) > 0) {
             return false;

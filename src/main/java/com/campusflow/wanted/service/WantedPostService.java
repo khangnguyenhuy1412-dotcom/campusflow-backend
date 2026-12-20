@@ -21,6 +21,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -119,13 +120,16 @@ public class WantedPostService {
             predicates.add(cb.equal(root.get("status"), ItemStatus.AVAILABLE));
             predicates.add(cb.isTrue(root.get("owner").get("active")));
             predicates.add(cb.notEqual(root.get("owner").get("id"), userId));
-            if (post.getCategory() != null) {
-                predicates.add(cb.equal(root.get("category").get("id"), post.getCategory().getId()));
-            }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+        // Items listed before and after the post both count. The category does not filter (the
+        // same thing is often filed differently); items in the post's category just come first.
+        Long categoryId = post.getCategory() == null ? null : post.getCategory().getId();
+        Comparator<Item> sameCategoryFirst = Comparator.comparing(
+                item -> !item.getCategory().getId().equals(categoryId));
         return itemRepository.findAll(candidates, PageRequest.of(0, MATCH_SCAN_LIMIT, NEWEST_FIRST)).stream()
                 .filter(item -> WantedMatchService.matches(post, item, WantedMatchService.itemText(item)))
+                .sorted(sameCategoryFirst)
                 .limit(MAX_MATCHES_RETURNED)
                 .map(ItemSummaryResponse::from)
                 .toList();
