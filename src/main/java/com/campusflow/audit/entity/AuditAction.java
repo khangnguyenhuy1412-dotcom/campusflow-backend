@@ -34,6 +34,8 @@ public enum AuditAction {
     PAYMENT_REFUNDED,
     /** An admin transferred held money to the seller by hand. */
     PAYMENT_RELEASED,
+    /** An admin took up, paid out, rejected or failed a wallet withdrawal. */
+    WITHDRAWAL_DECIDED,
     /** Staff settled a reported deal (money, sanctions, listing) in one decision. */
     CASE_DECIDED,
     /** Staff read the private messages between a reviewer and the reviewed person. */

@@ -34,7 +34,7 @@ class LeaderboardIntegrationTest extends IntegrationTest {
                 """, owner, gift ? "GIVEAWAY" : "SALE");
         Long item = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         jdbcTemplate.update("""
-                INSERT INTO exchange_requests(item_id,requester_id,status,handover_verified,completed_at)
+                INSERT INTO exchange_requests(item_id,requester_id,status,receiver_confirmed,completed_at)
                 VALUES (?,?,'COMPLETED',1,?)
                 """, item, partner, Timestamp.from(time));
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -53,7 +53,7 @@ class LeaderboardIntegrationTest extends IntegrationTest {
         long a = student(), b = student();
         long id = deal(a, b, false, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         long unverified = deal(a, b, true, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
-        jdbcTemplate.update("UPDATE exchange_requests SET handover_verified=0 WHERE id=?", unverified);
+        jdbcTemplate.update("UPDATE exchange_requests SET receiver_confirmed=0 WHERE id=?", unverified);
         payment(id, a, b);
         jdbcTemplate.update("INSERT INTO reviews(exchange_request_id,reviewer_id,reviewee_id,rating) VALUES (?,?,?,5)", id,b,a);
         service.refresh();

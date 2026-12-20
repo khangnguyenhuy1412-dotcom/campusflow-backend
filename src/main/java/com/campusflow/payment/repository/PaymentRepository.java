@@ -59,6 +59,17 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     long countByStatus(PaymentStatus status);
 
+    /** Locks one payment while its money is moved into a wallet, so two workers cannot credit it twice. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"payer", "payee", "exchangeRequest", "exchangeRequest.item"})
+    @Query("select p from Payment p where p.id = :id")
+    Optional<Payment> lockById(@Param("id") Long id);
+
+    /** Payments whose money is waiting to be credited to a wallet, oldest first. */
+    @Query("select p.id from Payment p where p.status in :statuses order by p.id")
+    List<Long> findIdsByStatusIn(@Param("statuses") Collection<PaymentStatus> statuses);
+
+    /** Money still held in escrow for a user, by status (paid, waiting for release or refund). */
     @Modifying
     @Query("""
             update Payment p set p.status = com.campusflow.payment.entity.PaymentStatus.EXPIRED, p.closedAt = :now

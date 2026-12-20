@@ -1,11 +1,9 @@
 package com.campusflow.insight;
 
-import com.campusflow.payment.dto.PayoutQueueEntry;
-import com.campusflow.payment.service.PayoutService;
-import java.math.BigDecimal;
+import com.campusflow.wallet.WalletQueries;
+import com.campusflow.wallet.WalletQueries.Withdrawal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +11,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
- * Overviews of whole queues for staff: every payment waiting for a transfer, every open complaint and
+ * Overviews of whole queues for staff: every wallet withdrawal waiting for a transfer, every open complaint and
  * problem report. Patterns are found with SQL over all data and ranked with simple, explainable scores;
  * the AI only reads the top of that list and writes a worklist. Staff still open each case and decide.
  */
@@ -25,33 +23,33 @@ public class RiskDigestService {
     static final int DIGEST_TOKENS = 3000;
 
     private final RiskSignals signals;
-    private final PayoutService payoutService;
+    private final WalletQueries wallets;
     private final InsightCache cache;
 
-    public RiskDigestService(RiskSignals signals, PayoutService payoutService, InsightCache cache) {
+    public RiskDigestService(RiskSignals signals, WalletQueries wallets, InsightCache cache) {
         this.signals = signals;
-        this.payoutService = payoutService;
+        this.wallets = wallets;
         this.cache = cache;
     }
 
     /** Admins: what to check before transferring money, and patterns across all payments. */
     public AiInsightResponse paymentDigest() {
         Instant now = Instant.now();
-        List<PayoutQueueEntry> payouts = payoutService.queue(false);
-        List<PayoutQueueEntry> refunds = payoutService.queue(true);
-        List<PayoutQueueEntry> all = new ArrayList<>(payouts);
-        all.addAll(refunds);
+        WalletQueries.AdminView view = wallets.admin(0, null);
+        List<Withdrawal> open = view.withdrawals().stream()
+                .filter(entry -> List.of("PENDING", "PROCESSING", "REVIEW_REQUIRED").contains(entry.status()))
+                .toList();
 
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("overview", signals.paymentOverview());
         facts.put("queue", Map.of(
-                "payoutsWaiting", payouts.size(),
-                "payoutsVnd", total(payouts),
-                "refundsWaiting", refunds.size(),
-                "refundsVnd", total(refunds),
-                "blocked", all.stream().filter(entry -> entry.blockedReason() != null).count(),
-                "withRiskFlags", all.stream().filter(entry -> !entry.riskFlags().isEmpty()).count()));
-        facts.put("riskiestTransfers", all.stream()
+                "withdrawalsWaiting", open.size(),
+                "withdrawalsVnd", open.stream().mapToLong(Withdrawal::amount).sum(),
+                "walletBalancesVnd", view.summary().walletsAvailable(),
+                "escrowHeldVnd", view.summary().escrowHeld(),
+                "blocked", open.stream().filter(entry -> entry.blockedReason() != null).count(),
+                "withRiskFlags", open.stream().filter(entry -> !entry.riskFlags().isEmpty()).count()));
+        facts.put("riskiestTransfers", open.stream()
                 .sorted(Comparator.comparingInt(RiskDigestService::transferScore).reversed())
                 .limit(TOP)
                 .map(entry -> transferRow(entry, now))
@@ -83,32 +81,23 @@ public class RiskDigestService {
     }
 
     /** Flags count most, then being blocked, then the amount (1 point per million). */
-    static int transferScore(PayoutQueueEntry entry) {
+    static int transferScore(Withdrawal entry) {
         int score = 10 * entry.riskFlags().size();
         score += entry.blockedReason() != null ? 3 : 0;
-        BigDecimal amount = entry.transferAmount() == null ? BigDecimal.ZERO : entry.transferAmount();
-        return score + Math.min(20, amount.divide(BigDecimal.valueOf(1_000_000)).intValue());
+        return score + (int) Math.min(20, entry.amount() / 1_000_000);
     }
 
     /** No bank number, account holder or email: the AI does not need them to spot patterns. */
-    private static Map<String, Object> transferRow(PayoutQueueEntry entry, Instant now) {
+    private static Map<String, Object> transferRow(Withdrawal entry, Instant now) {
         Map<String, Object> row = new LinkedHashMap<>();
-        row.put("paymentId", entry.paymentId());
-        row.put("dealId", entry.exchangeRequestId());
-        row.put("kind", entry.refund() ? "refund to buyer" : "payout to seller");
-        row.put("recipient", entry.recipientName() + " (#" + entry.recipientId() + ")");
-        row.put("amountVnd", entry.transferAmount());
-        row.put("item", entry.itemTitle());
-        row.put("waitingHours", entry.paidAt() == null ? null : Duration.between(entry.paidAt(), now).toHours() / 6 * 6);
+        row.put("withdrawalId", entry.id());
+        row.put("status", entry.status());
+        row.put("recipient", entry.name() + " (#" + entry.userId() + ")");
+        row.put("amountVnd", entry.amount());
+        row.put("waitingHours", Duration.between(entry.createdAt(), now).toHours() / 6 * 6);
         row.put("riskFlags", entry.riskFlags());
         row.put("blockedReason", entry.blockedReason());
-        row.put("openProblems", entry.openProblems());
         row.put("score", transferScore(entry));
         return row;
-    }
-
-    private static BigDecimal total(List<PayoutQueueEntry> entries) {
-        return entries.stream().map(PayoutQueueEntry::transferAmount).filter(java.util.Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

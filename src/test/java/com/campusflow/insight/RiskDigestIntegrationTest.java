@@ -56,7 +56,7 @@ class RiskDigestIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.aiAvailable").value(false))
                 .andExpect(jsonPath("$.text").doesNotExist())
                 .andExpect(jsonPath("$.facts.overview.byStatus.SETTLED.count").exists())
-                .andExpect(jsonPath("$.facts.queue.payoutsWaiting").exists()));
+                .andExpect(jsonPath("$.facts.queue.withdrawalsWaiting").exists()));
         JsonNode patterns = digest.path("facts").path("patterns");
         assertThat(patterns.path("repeatedBuyerSellerPairs").toString())
                 .contains("#" + buyer.id() + ")").contains("#" + seller.id() + ")");

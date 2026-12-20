@@ -69,7 +69,11 @@ public enum NotificationType {
     /** Emailed: a step of an item return (requested, sent back, received, disputed). */
     EXCHANGE_RETURN(true),
     /** Emailed: the bank account money is paid into was changed (so an account takeover is noticed). */
-    PAYOUT_ACCOUNT_CHANGED(true);
+    PAYOUT_ACCOUNT_CHANGED(true),
+    /** Emailed: money from a sale or a refund was added to the user's CampusFlow wallet. */
+    WALLET_CREDITED(true),
+    /** Emailed: a withdrawal was taken up, paid out, rejected or failed. */
+    WITHDRAWAL_UPDATED(true);
 
     private final boolean emailed;
 

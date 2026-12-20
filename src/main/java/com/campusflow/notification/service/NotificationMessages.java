@@ -231,19 +231,17 @@ public final class NotificationMessages {
                     payment.getPayer(), item, request);
             case REFUND_PENDING -> new NotificationDraft(payment.getPayer(), NotificationType.PAYMENT_REFUND_PENDING,
                     "Bạn sẽ được hoàn tiền cho " + itemTitle,
-                    "Khoản " + vnd(payment.refundDue())
-                            + " sẽ được ban quản trị chuyển lại cho bạn. Kiểm tra tài khoản nhận tiền trong Cài đặt"
-                            + " để nhận nhanh hơn.",
+                    "Khoản " + vnd(payment.refundDue()) + " sẽ được cộng vào ví CampusFlow của bạn.",
                     null, item, request);
-            case REFUND_SENT -> new NotificationDraft(payment.getPayer(), NotificationType.PAYOUT_SENT,
-                    "Đã hoàn tiền cho " + itemTitle,
-                    "Ban quản trị đã chuyển " + vnd(payment.refundDue()) + " vào tài khoản " + payment.getPayoutAccount()
-                            + " (mã giao dịch " + payment.getRefundReference() + ").",
+            case REFUND_SENT -> new NotificationDraft(payment.getPayer(), NotificationType.WALLET_CREDITED,
+                    "Đã hoàn " + vnd(payment.refundDue()) + " vào ví",
+                    "Tiền hoàn cho " + itemTitle + " đã vào ví CampusFlow. Bạn có thể rút về tài khoản ngân hàng"
+                            + " bất cứ lúc nào trong trang Ví.",
                     null, item, request);
-            case PAYOUT_SENT -> new NotificationDraft(payment.getPayee(), NotificationType.PAYOUT_SENT,
-                    "Đã chuyển tiền bán " + itemTitle,
-                    "Ban quản trị đã chuyển " + vnd(payment.payoutDue()) + " vào tài khoản " + payment.getPayoutAccount()
-                            + " (mã giao dịch " + payment.getPayoutReference() + ").",
+            case PAYOUT_SENT -> new NotificationDraft(payment.getPayee(), NotificationType.WALLET_CREDITED,
+                    "Đã cộng " + vnd(payment.payoutDue()) + " vào ví",
+                    "Tiền bán " + itemTitle + " đã vào ví CampusFlow. Bạn có thể rút về tài khoản ngân hàng"
+                            + " bất cứ lúc nào trong trang Ví.",
                     null, item, request);
         };
     }

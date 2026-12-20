@@ -259,8 +259,8 @@ public class PaymentService {
 
     /**
      * Runs inside the exchange transaction: a confirmed hand-over releases a held payment to the
-     * seller, a cancelled deal refunds it, and unfinished attempts can no longer be paid. With real
-     * money the release or refund is queued for an admin instead of happening here.
+     * seller, a cancelled deal refunds it, and unfinished attempts can no longer be paid. The money
+     * is credited to the wallets by {@link com.campusflow.wallet.WalletSettlement} once this commits.
      */
     @EventListener
     public void onExchangeEvent(ExchangeEvent event) {
@@ -271,15 +271,9 @@ public class PaymentService {
         Instant now = Instant.now();
         for (Payment payment : paymentRepository.findByExchangeRequestIdAndStatusIn(event.request().getId(), LIVE)) {
             if (payment.getStatus() == PaymentStatus.PAID) {
-                boolean simulated = payment.getProvider() == PaymentProvider.MOCK;
+                // Real and simulated money alike: WalletSettlement credits the wallets after commit
                 if (completed) {
-                    if (simulated) {
-                        payment.close(PaymentStatus.SETTLED, now);
-                    } else {
-                        payment.setStatus(PaymentStatus.RELEASE_PENDING);
-                    }
-                } else if (simulated) {
-                    payment.close(PaymentStatus.REFUNDED, now);
+                    payment.setStatus(PaymentStatus.RELEASE_PENDING);
                 } else {
                     holdForRefund(payment, event.type() == ExchangeEventType.RETURNED
                             ? "Người mua trả hàng, người bán đã nhận lại (hoặc không phản hồi trong hạn)"
@@ -315,16 +309,9 @@ public class PaymentService {
             throw ApiException.badRequest("The refund part must be more than 0 and less than what the buyer paid ("
                     + payment.received() + ")");
         }
-        Instant now = Instant.now();
         PaymentStatus status = payment.getStatus();
         if (status == PaymentStatus.SETTLED || status == PaymentStatus.REFUNDED) {
-            if (payment.getProvider() != PaymentProvider.MOCK) {
-                return "The money was already transferred (" + status + "); settle any difference outside the app";
-            }
-            // Simulator: no real money, so the decision is simply recorded
-            payment.setRefundAmount(split ? refundAmount : null);
-            payment.close(refundBuyer || split ? PaymentStatus.REFUNDED : PaymentStatus.SETTLED, now);
-            return null;
+            return "The money was already credited to a wallet (" + status + "); settle any difference outside the app";
         }
         if (!refundBuyer && !split) {
             if (status == PaymentStatus.REFUND_PENDING && payment.getExchangeRequest().getStatus() == ExchangeStatus.COMPLETED) {
@@ -337,10 +324,6 @@ public class PaymentService {
             return null; // the cancelled deal already queued the full refund
         }
         payment.setRefundAmount(split ? refundAmount : null);
-        if (payment.getProvider() == PaymentProvider.MOCK) {
-            payment.close(PaymentStatus.REFUNDED, now);
-            return null;
-        }
         holdForRefund(payment, split
                 ? "Ban quản trị chia tiền: hoàn " + refundAmount + " cho người mua, phần còn lại cho người bán. " + reason
                 : "Ban quản trị quyết định hoàn tiền. " + reason);

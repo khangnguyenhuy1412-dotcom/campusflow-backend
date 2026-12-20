@@ -84,17 +84,17 @@ final class InsightPrompts {
             """ + RULES;
 
     static final String PAYMENT_DIGEST = """
-            You help a CampusFlow admin review the money queue: payouts to sellers and refunds to buyers that the admin
-            transfers by hand, plus patterns computed over all payments. Risk flags: NEW_ACCOUNT, BANK_ACCOUNT_CHANGED_RECENTLY,
-            NOT_CONFIRMED_BY_BUYER (deal completed automatically), QUICK_COMPLETION (paid and completed within 30 minutes),
-            OPEN_REPORTS, LARGE_AMOUNT. Reply with:
-            **Tổng quan**: 1-2 lines on how much money is waiting and how many transfers are blocked or flagged
-            **Kiểm tra trước**: up to 6 transfers to look at first, each "thanh toán #id (giao dịch #id) – người nhận – số tiền –
-            vì sao", most important first
+            You help a CampusFlow admin review the money queue: wallet withdrawals the admin transfers by hand to the
+            user's bank account (sale proceeds and refunds reach wallets automatically), plus patterns computed over all
+            payments. Risk flags: NEW_ACCOUNT, BANK_ACCOUNT_CHANGED_RECENTLY, BANK_ACCOUNT_CHANGED_SINCE_REQUEST, OPEN_REPORTS,
+            LARGE_AMOUNT. Reply with:
+            **Tổng quan**: 1-2 lines on how much money is waiting to be withdrawn and how many withdrawals are blocked or flagged
+            **Kiểm tra trước**: up to 6 withdrawals to look at first, each "lệnh rút #id – người nhận – số tiền – vì sao",
+            most important first
             **Mẫu đáng ngờ**: shared bank accounts, the same buyer and seller paying each other repeatedly (possible fake
             reputation or money moving between related accounts), sellers with many refunds or lost complaints, buyers with
             many rejected complaints or many returns. Name the user ids. Say "Không thấy" when a list is empty
-            **Có thể chuyển ngay**: say whether the remaining unflagged, unblocked transfers look routine
+            **Có thể chuyển ngay**: say whether the remaining unflagged, unblocked withdrawals look routine
             Write amounts like 1.500.000 đ. Suggest checks (ask for evidence, compare names, look at the deal chat), never
             conclude fraud.
             """ + RULES.replace("under 160 words", "under 280 words");

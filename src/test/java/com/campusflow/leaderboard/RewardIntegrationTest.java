@@ -40,7 +40,7 @@ class RewardIntegrationTest extends IntegrationTest {
         for(int i=0;i<3;i++) {
             jdbcTemplate.update("INSERT INTO items(user_id,category_id,title,description,item_type,status) VALUES (?,1,'Book','Book','GIVEAWAY','COMPLETED')",user);
             jdbcTemplate.update("""
-                    INSERT INTO exchange_requests(item_id,requester_id,status,handover_verified,completed_at)
+                    INSERT INTO exchange_requests(item_id,requester_id,status,receiver_confirmed,completed_at)
                     VALUES (LAST_INSERT_ID(),?,'COMPLETED',1,?)
                     """,partner,Timestamp.from(week.atStartOfDay(RankingRules.ZONE).toInstant()));
         }
@@ -92,7 +92,7 @@ class RewardIntegrationTest extends IntegrationTest {
         for(int i=0;i<3;i++) {
             jdbcTemplate.update("INSERT INTO items(user_id,category_id,title,description,item_type,status) VALUES (?,1,'Book','Book','GIVEAWAY','COMPLETED')",user);
             jdbcTemplate.update("""
-                    INSERT INTO exchange_requests(item_id,requester_id,status,handover_verified,completed_at)
+                    INSERT INTO exchange_requests(item_id,requester_id,status,receiver_confirmed,completed_at)
                     VALUES (LAST_INSERT_ID(),?,'COMPLETED',1,?)
                     """,partner,Timestamp.from(week.atStartOfDay(RankingRules.ZONE).toInstant()));
         }

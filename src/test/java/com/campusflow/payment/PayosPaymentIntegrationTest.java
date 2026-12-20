@@ -48,6 +48,9 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
     @Autowired
     private com.campusflow.exchange.service.ExchangeService exchangeService;
 
+    @Autowired
+    private com.campusflow.wallet.WalletSettlement walletSettlement;
+
     @TestConfiguration(proxyBeanMethods = false)
     static class FakePayosConfig {
 
@@ -152,7 +155,7 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void buyerPaysThroughPayosAndTheMoneyWaitsForAnAdminAfterTheHandOver() throws Exception {
+    void buyerPaysThroughPayosAndTheSellersWalletIsCreditedAfterTheHandOver() throws Exception {
         Deal deal = acceptedDeal(450000);
         JsonNode payment = read(mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/payment", deal.requestId())))
                 .andExpect(status().isOk()));
@@ -188,8 +191,13 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
                 .andExpect(status().isOk());
-        // Real money is not "settled" by a status change: it waits for an admin to pay the seller
-        assertThat(statusOf(deal.seller(), ref)).isEqualTo("RELEASE_PENDING");
+        // The held money goes to the seller's wallet right after the hand-over, once
+        assertThat(statusOf(deal.seller(), ref)).isEqualTo("SETTLED");
+        assertThat(available(deal.seller())).isEqualTo(450000);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'WALLET_CREDITED'",
+                Integer.class, deal.seller().id())).isEqualTo(1);
+        walletSettlement.settleWaiting();
+        assertThat(available(deal.seller())).isEqualTo(450000);
     }
 
     @Test
@@ -200,8 +208,9 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         mockMvc.perform(as(paid.seller(), post("/api/exchange-requests/{id}/cancel", paid.requestId())))
                 .andExpect(status().isOk());
         mockMvc.perform(as(paid.buyer(), get("/api/payments/{ref}", paidRef)))
-                .andExpect(jsonPath("$.status").value("REFUND_PENDING"))
+                .andExpect(jsonPath("$.status").value("REFUNDED"))
                 .andExpect(jsonPath("$.note").isNotEmpty());
+        assertThat(available(paid.buyer())).isEqualTo(120000);
 
         Deal unpaid = acceptedDeal(90000);
         String unpaidRef = startPayment(unpaid);
@@ -211,9 +220,10 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         assertThat(statusOf(unpaid.buyer(), unpaidRef)).isEqualTo("EXPIRED");
         assertThat(payos.cancelled).contains(unpaidOrder);
 
-        // The buyer's transfer still arrives after the cancel: the money is recorded and queued for a refund
+        // The buyer's transfer still arrives after the cancel: the money is recorded and refunded to the wallet
         webhook(unpaidOrder, 90000, CHECKSUM_KEY, 200);
-        assertThat(statusOf(unpaid.buyer(), unpaidRef)).isEqualTo("REFUND_PENDING");
+        assertThat(statusOf(unpaid.buyer(), unpaidRef)).isEqualTo("REFUNDED");
+        assertThat(available(unpaid.buyer())).isEqualTo(90000);
     }
 
     @Test
@@ -222,8 +232,9 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         String ref = startPayment(deal);
         webhook(orderCodeOf(ref), 20000, CHECKSUM_KEY, 200);
         mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
-                .andExpect(jsonPath("$.status").value("REFUND_PENDING"))
+                .andExpect(jsonPath("$.status").value("REFUNDED"))
                 .andExpect(jsonPath("$.paidAmount").value(20000));
+        assertThat(available(deal.buyer())).isEqualTo(20000);
         // The deal can still be paid properly
         String retry = startPayment(deal);
         assertThat(retry).isNotEqualTo(ref);
@@ -280,17 +291,31 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         return withRole(registerVerifiedUser("Admin"), "ROLE_ADMIN");
     }
 
-    private JsonNode queue(TestUser admin, String type) throws Exception {
-        return read(mockMvc.perform(as(admin, get("/api/admin/payouts").param("type", type))).andExpect(status().isOk()));
+    private JsonNode wallet(TestUser user) throws Exception {
+        return read(mockMvc.perform(as(user, get("/api/users/me/wallet"))).andExpect(status().isOk()));
     }
 
-    private JsonNode entryFor(JsonNode queue, String txnRef) {
-        for (JsonNode entry : queue) {
-            if (entry.path("txnRef").asString().equals(txnRef)) {
+    private long available(TestUser user) throws Exception {
+        return wallet(user).path("balance").path("available").asLong();
+    }
+
+    private JsonNode withdrawalFor(TestUser admin, long id) throws Exception {
+        for (JsonNode entry : read(mockMvc.perform(as(admin, get("/api/admin/finance"))).andExpect(status().isOk()))
+                .path("withdrawals")) {
+            if (entry.path("id").asLong() == id) {
                 return entry;
             }
         }
-        throw new AssertionError("Not in the queue: " + txnRef);
+        throw new AssertionError("Not in the withdrawal queue: " + id);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions decide(TestUser admin, long id, String status, String reference)
+            throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status);
+        body.put("note", "Kiểm tra");
+        body.put("reference", reference);
+        return mockMvc.perform(as(admin, withJson(post("/api/admin/finance/withdrawals/{id}", id), body)));
     }
 
     private void addPayoutAccount(TestUser user) throws Exception {
@@ -336,7 +361,7 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
 
         mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
                 .andExpect(status().isOk());
-        assertThat(statusOf(deal.seller(), ref)).isEqualTo("RELEASE_PENDING");
+        assertThat(statusOf(deal.seller(), ref)).isEqualTo("SETTLED");
         // The address is hidden from the seller once the deal ended
         mockMvc.perform(as(deal.seller(), get("/api/exchange-requests/{id}", deal.requestId())))
                 .andExpect(jsonPath("$.shippingAddress").doesNotExist());
@@ -366,7 +391,7 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aReportedProblemReachesStaffWithTheDealAndTheAdminRefundsByHand() throws Exception {
+    void aReportedProblemReachesStaffAndTheRefundGoesToTheBuyersWallet() throws Exception {
         Deal deal = acceptedDeal(250000);
         String ref = startPayment(deal);
         webhook(orderCodeOf(ref), 250000, CHECKSUM_KEY, 200);
@@ -403,74 +428,94 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
                         Map.of("outcome", "REFUND_BUYER", "reason", "Đồ không đúng mô tả, có ảnh chứng minh"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deal.status").value("CANCELLED"));
-        assertThat(statusOf(deal.buyer(), ref)).isEqualTo("REFUND_PENDING");
+        mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
+                .andExpect(jsonPath("$.status").value("REFUNDED"))
+                .andExpect(jsonPath("$.refundReference").value("VI-CAMPUSFLOW"));
+        assertThat(available(deal.buyer())).isEqualTo(250000);
+        long paymentId = jdbcTemplate.queryForObject("select id from payments where txn_ref = ?", Long.class, ref);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from audit_logs where action = 'PAYMENT_REFUNDED' and target_id = ?",
+                Integer.class, paymentId)).isEqualTo(1);
 
-        // The refund waits until the buyer added a bank account
-        JsonNode entry = entryFor(queue(admin, "refund"), ref);
-        assertThat(entry.path("recipientId").asLong()).isEqualTo(deal.buyer().id());
-        assertThat(entry.path("blockedReason").asString()).contains("bank account");
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", entry.path("paymentId").asLong()),
-                Map.of("reference", "FT-REFUND-1")))).andExpect(status().isConflict());
-
-        // A freshly added account can be paid right away; the owner is told and admins see a flag
+        // Withdrawing needs a bank account in the user's own name
+        java.util.UUID key = java.util.UUID.randomUUID();
+        mockMvc.perform(as(deal.buyer(), withJson(post("/api/users/me/wallet/withdrawals"),
+                Map.of("amount", 250000, "key", key)))).andExpect(status().isBadRequest());
         mockMvc.perform(as(deal.buyer(), withJson(put("/api/users/me/payout-account"),
                         Map.of("bankName", "Vietcombank", "accountNumber", "0123456789"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accountHolder").value("BUYER"));
-        JsonNode fresh = entryFor(queue(admin, "refund"), ref);
-        assertThat(fresh.hasNonNull("blockedReason")).isFalse();
-        assertThat(fresh.path("riskFlags").toString()).contains("BANK_ACCOUNT_CHANGED_RECENTLY");
         assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'PAYOUT_ACCOUNT_CHANGED'",
                 Integer.class, deal.buyer().id())).isEqualTo(1);
+        // More than the balance is refused; the same click sent twice creates one withdrawal
+        mockMvc.perform(as(deal.buyer(), withJson(post("/api/users/me/wallet/withdrawals"),
+                Map.of("amount", 260000, "key", java.util.UUID.randomUUID())))).andExpect(status().isConflict());
+        long id = read(mockMvc.perform(as(deal.buyer(), withJson(post("/api/users/me/wallet/withdrawals"),
+                Map.of("amount", 250000, "key", key)))).andExpect(status().isOk())).path("id").asLong();
+        assertThat(read(mockMvc.perform(as(deal.buyer(), withJson(post("/api/users/me/wallet/withdrawals"),
+                Map.of("amount", 250000, "key", key)))).andExpect(status().isOk())).path("id").asLong()).isEqualTo(id);
+        assertThat(wallet(deal.buyer()).path("balance").path("held").asLong()).isEqualTo(250000);
+        assertThat(available(deal.buyer())).isZero();
 
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", entry.path("paymentId").asLong()),
-                        Map.of("reference", "FT-REFUND-1"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REFUNDED"));
-        mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
-                .andExpect(jsonPath("$.status").value("REFUNDED"))
-                .andExpect(jsonPath("$.refundReference").value("FT-REFUND-1"));
-        assertThat(jdbcTemplate.queryForObject("select count(*) from audit_logs where action = 'PAYMENT_REFUNDED' and target_id = ?",
-                Integer.class, entry.path("paymentId").asLong())).isEqualTo(1);
+        // The admin sees the fresh account as a risk flag, takes it up and records the bank reference
+        assertThat(withdrawalFor(admin, id).path("riskFlags").toString()).contains("BANK_ACCOUNT_CHANGED_RECENTLY");
+        decide(admin, id, "COMPLETED", "FT-REFUND-1").andExpect(status().isConflict()); // must be taken up first
+        decide(admin, id, "PROCESSING", null).andExpect(status().isOk());
+        // Once taken up, the owner can no longer cancel
+        mockMvc.perform(as(deal.buyer(), post("/api/users/me/wallet/withdrawals/{id}/cancel", id))).andExpect(status().isConflict());
+        decide(admin, id, "COMPLETED", "ft-refund-1").andExpect(status().isOk());
+        JsonNode after = wallet(deal.buyer());
+        assertThat(after.path("balance").path("held").asLong()).isZero();
+        assertThat(after.path("withdrawals").get(0).path("reference").asString()).isEqualTo("FT-REFUND-1");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'WITHDRAWAL_UPDATED'",
+                Integer.class, deal.buyer().id())).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from audit_logs where action = 'WITHDRAWAL_DECIDED' and target_id = ?",
+                Integer.class, id)).isEqualTo(2);
         // Recording it twice is refused
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", entry.path("paymentId").asLong()),
-                Map.of("reference", "FT-REFUND-1")))).andExpect(status().isConflict());
+        decide(admin, id, "COMPLETED", "FT-REFUND-1").andExpect(status().isConflict());
     }
 
     @Test
-    void sellerIsPaidOutOnlyWithoutOpenProblemsAndNeverByAStaffMemberOfTheDeal() throws Exception {
+    void sellerIsCreditedOnlyWithoutOpenProblemsAndNobodyApprovesTheirOwnWithdrawal() throws Exception {
         Deal deal = acceptedDeal(80000);
         String ref = startPayment(deal);
         webhook(orderCodeOf(ref), 80000, CHECKSUM_KEY, 200);
         mockMvc.perform(as(deal.seller(), post("/api/exchange-requests/{id}/delivered", deal.requestId())))
                 .andExpect(status().isOk());
-        mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
-                .andExpect(status().isOk());
-        addPayoutAccount(deal.seller());
         long ticketId = read(mockMvc.perform(as(deal.seller(), withJson(post("/api/exchange-requests/{id}/problems",
                         deal.requestId()), Map.of("reason", "OTHER", "message", "Cho mình hỏi khi nào nhận được tiền"))))
                 .andExpect(status().isCreated())).path("id").asLong();
+        mockMvc.perform(as(deal.buyer(), post("/api/exchange-requests/{id}/received", deal.requestId())))
+                .andExpect(status().isOk());
+
+        // While the problem is open the money stays held, even for the retry job
+        walletSettlement.settleWaiting();
+        assertThat(statusOf(deal.seller(), ref)).isEqualTo("RELEASE_PENDING");
+        assertThat(available(deal.seller())).isZero();
+        assertThat(wallet(deal.seller()).path("incoming").asLong()).isEqualTo(80000);
 
         TestUser admin = admin();
-        // While the problem is open the payout is held: not in the payout list, only in the read-only held list
-        assertThat(queue(admin, "payout").findValues("txnRef").stream().map(JsonNode::asString)).doesNotContain(ref);
-        JsonNode entry = entryFor(read(mockMvc.perform(as(admin, get("/api/admin/payouts/held"))).andExpect(status().isOk())), ref);
-        assertThat(entry.path("openProblems").asLong()).isEqualTo(1);
-        long paymentId = entry.path("paymentId").asLong();
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", paymentId), Map.of("reference", "FT-OUT-1"))))
-                .andExpect(status().isConflict());
         mockMvc.perform(as(admin, post("/api/moderation/support-tickets/{id}/close", ticketId))).andExpect(status().isOk());
-        entryFor(queue(admin, "payout"), ref);
-
-        // The seller, made admin, cannot pay themselves
-        TestUser sellerAdmin = withRole(deal.seller(), "ROLE_ADMIN");
-        mockMvc.perform(as(sellerAdmin, withJson(post("/api/admin/payouts/{id}/done", paymentId), Map.of("reference", "FT-OUT-1"))))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", paymentId), Map.of("reference", "FT-OUT-1"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SETTLED"));
-        assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'PAYOUT_SENT'",
+        walletSettlement.settleWaiting();
+        assertThat(statusOf(deal.seller(), ref)).isEqualTo("SETTLED");
+        assertThat(available(deal.seller())).isEqualTo(80000);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notifications where recipient_id = ? and type = 'WALLET_CREDITED'",
                 Integer.class, deal.seller().id())).isEqualTo(1);
+
+        addPayoutAccount(deal.seller());
+        long id = read(mockMvc.perform(as(deal.seller(), withJson(post("/api/users/me/wallet/withdrawals"),
+                Map.of("amount", 50000, "key", java.util.UUID.randomUUID())))).andExpect(status().isOk())).path("id").asLong();
+        // The seller, made admin, cannot approve their own withdrawal
+        TestUser sellerAdmin = withRole(deal.seller(), "ROLE_ADMIN");
+        decide(sellerAdmin, id, "PROCESSING", null).andExpect(status().isForbidden());
+        // Another admin takes it up; only that admin may finish it
+        decide(admin, id, "PROCESSING", null).andExpect(status().isOk());
+        decide(withRole(registerVerifiedUser("Admin2"), "ROLE_ADMIN"), id, "COMPLETED", "FT-OUT-2").andExpect(status().isConflict());
+        // A failed transfer puts the money back into the wallet
+        decide(admin, id, "FAILED", null).andExpect(status().isOk());
+        JsonNode after = wallet(deal.seller());
+        assertThat(after.path("balance").path("available").asLong()).isEqualTo(80000);
+        assertThat(after.path("balance").path("held").asLong()).isZero();
+        assertThat(after.path("entries").get(0).path("action").asString()).isEqualTo("WITHDRAW_FAILED");
     }
 
     @Test
@@ -501,21 +546,13 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         assertThat(jdbcTemplate.queryForObject("select count(*) from deal_strikes where user_id = ? and kind = 'WARNING'",
                 Integer.class, deal.seller().id())).isEqualTo(1);
 
-        // First the buyer's part, then the seller's
-        addPayoutAccount(deal.buyer());
-        addPayoutAccount(deal.seller());
-        JsonNode refund = entryFor(queue(admin, "refund"), ref);
-        assertThat(refund.path("transferAmount").asLong()).isEqualTo(30000);
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", refund.path("paymentId").asLong()),
-                Map.of("reference", "FT-PART-1")))).andExpect(status().isOk());
-        JsonNode payout = entryFor(queue(admin, "payout"), ref);
-        assertThat(payout.path("transferAmount").asLong()).isEqualTo(70000);
-        mockMvc.perform(as(admin, withJson(post("/api/admin/payouts/{id}/done", payout.path("paymentId").asLong()),
-                Map.of("reference", "FT-PART-2")))).andExpect(status().isOk());
+        // The buyer's part and the seller's part go to their wallets
         mockMvc.perform(as(deal.buyer(), get("/api/payments/{ref}", ref)))
                 .andExpect(jsonPath("$.status").value("SETTLED"))
-                .andExpect(jsonPath("$.refundReference").value("FT-PART-1"))
-                .andExpect(jsonPath("$.payoutReference").value("FT-PART-2"));
+                .andExpect(jsonPath("$.refundReference").value("VI-CAMPUSFLOW"))
+                .andExpect(jsonPath("$.payoutReference").value("VI-CAMPUSFLOW"));
+        assertThat(available(deal.buyer())).isEqualTo(30000);
+        assertThat(available(deal.seller())).isEqualTo(70000);
     }
 
     @Test

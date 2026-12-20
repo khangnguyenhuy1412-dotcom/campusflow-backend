@@ -28,6 +28,9 @@ class DealOptionsIntegrationTest extends IntegrationTest {
     @Autowired
     private ExchangeService exchangeService;
 
+    @Autowired
+    private com.campusflow.wallet.WalletSettlement walletSettlement;
+
     private long createItem(TestUser owner, Map<String, Object> fields) throws Exception {
         Map<String, Object> body = new java.util.HashMap<>(Map.of("categoryId", 2, "title", "Giáo trình Giải tích",
                 "description", "Còn mới, ít ghi chú", "condition", "USED"));
@@ -119,26 +122,30 @@ class DealOptionsIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void aPayoutWithAnOpenProblemIsHeldOutOfThePayoutQueue() throws Exception {
+    void sellerMoneyWithAnOpenProblemStaysHeldUntilStaffCloseIt() throws Exception {
         TestUser seller = registerVerifiedUser("Seller");
         TestUser buyer = registerVerifiedUser("Buyer");
         long itemId = createItem(seller, Map.of("itemType", "SALE", "price", 120_000));
         long requestId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests"), Map.of("itemId", itemId))))
                 .andExpect(status().isCreated())).path("id").asLong();
         mockMvc.perform(as(seller, post("/api/exchange-requests/{id}/accept", requestId))).andExpect(status().isOk());
+        long ticketId = read(mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests/{id}/problems", requestId),
+                Map.of("reason", "BAD_FAITH", "message", "Món đồ khác hẳn ảnh, người bán không trả lời"))))
+                .andExpect(status().isCreated())).path("id").asLong();
         jdbcTemplate.update("""
                 INSERT INTO payments (exchange_request_id, payer_id, payee_id, amount, provider, status, txn_ref, expires_at, paid_at)
                 VALUES (?, ?, ?, 120000, 'PAYOS', 'RELEASE_PENDING', ?, NOW() + INTERVAL 1 HOUR, NOW())""",
                 requestId, buyer.id(), seller.id(), "HLD" + requestId);
-        TestUser admin = withRole(registerVerifiedUser("Admin"), Role.ADMIN);
-        String txnRef = "HLD" + requestId;
-        String selector = "$[?(@.txnRef == '%s')]".formatted(txnRef);
+        String status = "select status from payments where txn_ref = 'HLD" + requestId + "'";
 
-        mockMvc.perform(as(admin, get("/api/admin/payouts").param("type", "payout"))).andExpect(jsonPath(selector).isNotEmpty());
-        mockMvc.perform(as(buyer, withJson(post("/api/exchange-requests/{id}/problems", requestId),
-                Map.of("reason", "BAD_FAITH", "message", "Món đồ khác hẳn ảnh, người bán không trả lời"))))
-                .andExpect(status().isCreated());
-        mockMvc.perform(as(admin, get("/api/admin/payouts").param("type", "payout"))).andExpect(jsonPath(selector).isEmpty());
-        mockMvc.perform(as(admin, get("/api/admin/payouts/held"))).andExpect(jsonPath(selector).isNotEmpty());
+        walletSettlement.settleWaiting();
+        assertThat(jdbcTemplate.queryForObject(status, String.class)).isEqualTo("RELEASE_PENDING");
+        mockMvc.perform(as(seller, get("/api/users/me/wallet"))).andExpect(jsonPath("$.balance.available").value(0));
+
+        TestUser admin = withRole(registerVerifiedUser("Admin"), Role.ADMIN);
+        mockMvc.perform(as(admin, post("/api/moderation/support-tickets/{id}/close", ticketId))).andExpect(status().isOk());
+        walletSettlement.settleWaiting();
+        assertThat(jdbcTemplate.queryForObject(status, String.class)).isEqualTo("SETTLED");
+        mockMvc.perform(as(seller, get("/api/users/me/wallet"))).andExpect(jsonPath("$.balance.available").value(120000));
     }
 }

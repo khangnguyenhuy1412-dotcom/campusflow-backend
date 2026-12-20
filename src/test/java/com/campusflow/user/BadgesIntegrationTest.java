@@ -169,10 +169,8 @@ class BadgesIntegrationTest extends IntegrationTest {
         long id = read(mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests"),
                 Map.of("itemId", first, "offeredItemId", second)))).andExpect(status().isCreated())).path("id").asLong();
         mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/accept", id))).andExpect(status().isOk());
-        String code = read(mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/handover-code", id))))
-                .path("code").asString();
-        mockMvc.perform(as(receiver, withJson(post("/api/exchange-requests/{id}/confirm-handover", id),
-                Map.of("code", code)))).andExpect(status().isOk());
+        mockMvc.perform(as(giver, post("/api/exchange-requests/{id}/delivered", id))).andExpect(status().isOk());
+        mockMvc.perform(as(receiver, post("/api/exchange-requests/{id}/received", id))).andExpect(status().isOk());
         for (TestUser student : new TestUser[]{giver, receiver}) {
             assertThat(badge(student, "ECO_HERO").path("progress").asInt()).isEqualTo(1);
             assertThat(badge(student, "GENEROUS_GIVER").path("progress").asInt()).isZero();
