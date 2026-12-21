@@ -120,6 +120,9 @@ class LeaderboardIntegrationTest extends IntegrationTest {
     @Test
     @Transactional
     void awardsOnlyCompletedWeeksAndReturnsPersonalRankOutsideTopTen() throws Exception {
+        // Other test classes commit deals dated a few days back, which land in last week early in the week;
+        // set their users aside (rolled back with this test) so only the users below compete for the titles.
+        jdbcTemplate.update("UPDATE users SET is_active=0");
         long a = student(), b = student();
         LocalDate start = RankingRules.monday(LocalDate.now(RankingRules.ZONE));
         for (int week = 3; week >= 1; week--) {
