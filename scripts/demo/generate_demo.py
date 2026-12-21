@@ -4,6 +4,9 @@ Sinh dữ liệu demo cho CampusFlow (chạy trên DB local, KHÔNG dùng cho pr
     python scripts/demo/generate_demo.py > scripts/demo/seed_demo.sql
     bash scripts/demo/load_demo.sh
 
+Mỗi tin đăng lấy tên và khoảng giá từ một ảnh mẫu (photo_catalog.py); ảnh không nằm trong git mà được
+prepare_photos.py lấy từ nhánh ảnh và gắn cho từng tin theo demo_photos.csv.
+
 Dữ liệu đi thẳng vào MySQL nên không gửi email hay gọi payOS. ID demo bắt đầu từ 1000/10000/... để không đụng
 dữ liệu cũ; tài khoản demo có email dạng demo.<tên>@<trường>.edu.vn, mật khẩu giống tài khoản sinhvien (SinhVien@123).
 
@@ -12,9 +15,14 @@ Ngoài giao dịch bình thường, dữ liệu cố ý chứa các "mẫu" đ�
   - cặp tài khoản tự mua bán để "nuôi" uy tín (Ngô Quang Vinh <-> Ngô Quang Vũ), dùng chung số tài khoản với Trịnh Văn Tài
   - đánh giá bị đòi tiền để sửa (Bùi Đức Mạnh), đánh giá trả đũa, người hay chê, tài khoản mới bán món giá lớn
 """
+import math
 import random
 import sys
 import unicodedata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from photo_catalog import CATALOG, item_urls, variant_for  # noqa: E402
 
 random.seed(20261215)
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
@@ -97,25 +105,8 @@ NORMAL = [p[0] for p in PEOPLE if p[5] in ("good", "normal")] + [SINHVIEN, SINHV
 GOOD = [p[0] for p in PEOPLE if p[5] == "good"]
 
 # ------------------------------------------------------------------ catalogue
-CATALOG = {
-    1: [("Giáo trình Giải tích 1 - Nguyễn Đình Trí", 45, 90), ("Sách Kinh tế vi mô (bản mới)", 60, 120),
-        ("Bộ đề thi TOEIC ETS 2024", 80, 150), ("Giáo trình Cấu trúc dữ liệu & Giải thuật", 50, 100),
-        ("Sách Vật lý đại cương A1", 40, 80), ("Từ điển Anh - Việt Oxford", 70, 140), ("Giáo trình Triết học Mác - Lênin", 30, 60),
-        ("Sách Tư duy nhanh và chậm", 70, 130), ("Bộ giáo trình Kế toán tài chính", 90, 180), ("Sách Clean Code (tiếng Anh)", 150, 300)],
-    2: [("Nồi cơm điện Sharp 1.8L", 200, 450), ("Quạt đứng Senko", 150, 300), ("Bàn học gấp gọn", 120, 250),
-        ("Ấm siêu tốc Sunhouse", 80, 150), ("Đèn bàn LED chống cận", 90, 200), ("Kệ sách 4 tầng", 150, 300),
-        ("Chăn ga gối đệm 1m2", 200, 400), ("Bếp hồng ngoại Philips", 350, 700), ("Tủ vải quần áo", 120, 220), ("Nồi chiên không dầu 4L", 600, 1200)],
-    3: [("Laptop Dell Latitude 7490 i5", 4500, 7500), ("Chuột Logitech G102", 150, 300), ("Bàn phím cơ Akko 3068", 700, 1200),
-        ("Tai nghe Sony WH-CH520", 600, 1000), ("Máy tính Casio fx-580VN X", 350, 550), ("Màn hình Dell 24 inch", 1800, 2800),
-        ("Ổ cứng SSD 512GB", 600, 1000), ("Loa Bluetooth JBL Go 3", 450, 750), ("iPad Gen 9 64GB", 4500, 6500), ("Sạc dự phòng Anker 20000mAh", 400, 700)],
-    4: [("Áo khoác đồng phục khoa", 80, 150), ("Giày Converse Classic size 40", 400, 800), ("Balo laptop Mikkor", 250, 450),
-        ("Áo sơ mi trắng đi thực tập", 100, 200), ("Đồng hồ Casio MTP", 400, 700), ("Túi tote canvas", 50, 100),
-        ("Váy dự tiệc tốt nghiệp", 250, 500), ("Kính râm Rayban (fake 1)", 100, 200), ("Giày Nike Air Force 1 size 42", 900, 1600), ("Mũ bảo hiểm 3/4", 150, 300)],
-    5: [("Xe đạp Thống Nhất", 600, 1200), ("Xe đạp điện Giant", 4000, 7000), ("Khóa chống trộm xe máy", 100, 200),
-        ("Mũ bảo hiểm Royal", 250, 450), ("Xe máy Honda Wave 2015", 8000, 12000), ("Bơm xe mini", 60, 120)],
-    6: [("Đàn guitar acoustic Yamaha", 1200, 2200), ("Vợt cầu lông Yonex", 400, 900), ("Bộ màu vẽ Marie's", 80, 160),
-        ("Thảm tập yoga", 100, 200), ("Bàn cờ vua gỗ", 120, 250), ("Ukulele soprano", 350, 600)],
-}
+# CATALOG (category -> title, price range in thousand VND, photo) comes from photo_catalog.py
+TITLE_PHOTOS = {"MacBook Pro M2 14 inch 16GB/512GB": "laptop-man-hinh-sang"}
 CONDITIONS = ["NEW", "LIKE_NEW", "USED", "USED", "ACCEPTABLE"]
 LOCATIONS = ["Cổng chính trường", "Thư viện trung tâm", "Ký túc xá khu A", "Ký túc xá khu B", "Căn-tin", "Nhà xe sinh viên", "Quận 5", "Thủ Đức"]
 DESCS = ["Dùng kỹ, còn mới khoảng {p}%. Có thể kiểm tra trước khi nhận.", "Mua năm ngoái, ít dùng, bán lại vì ra trường.",
@@ -124,13 +115,30 @@ DESCS = ["Dùng kỹ, còn mới khoảng {p}%. Có thể kiểm tra trước kh
 
 item_id = 10000
 ITEMS = {}  # id -> (owner, category, title, price, created minutes ago)
+PHOTOS = []  # (item id, photo, variant), written to demo_photos.csv for prepare_photos.py
+PHOTO_USES = {}
+
+
+def pick_entry(category, price=None):
+    """A catalogue entry of the category; with a fixed price, the least used one whose range is near it."""
+    entries = CATALOG[category]
+    if price:
+        def gap(e):
+            lo, hi = e[1] * 1000, e[2] * 1000
+            return 0 if lo <= price <= hi else abs(math.log(price / (lo if price < lo else hi)))
+        best = min(gap(e) for e in entries)
+        entries = [e for e in entries if gap(e) <= max(best, math.log(1.6))]
+    least = min(PHOTO_USES.get(e[3], 0) for e in entries)
+    return random.choice([e for e in entries if PHOTO_USES.get(e[3], 0) == least])
 
 
 def new_item(owner, status="AVAILABLE", item_type="SALE", category=None, price=None, title=None, age=None, desc=None, shipping=None):
     global item_id
     item_id += 1
     category = category or random.choice(list(CATALOG))
-    t, lo, hi = random.choice(CATALOG[category])
+    t, lo, hi, photo = pick_entry(category, price)
+    if title:
+        photo = TITLE_PHOTOS.get(title)
     title = title or t
     if item_type == "SALE":
         price = price if price is not None else random.randint(lo, hi) * 1000
@@ -144,6 +152,13 @@ def new_item(owner, status="AVAILABLE", item_type="SALE", category=None, price=N
          f"({item_id}, {owner}, {category}, {q(title)}, {q(description)}, '{item_type}', {price}, '{random.choice(CONDITIONS)}', "
          f"{q(random.choice(LOCATIONS))}, {1 if shipping else 0}, 0, {ago(age)}, {random.randint(5, 400)}, '{status}', {ago(age)});")
     ITEMS[item_id] = (owner, category, title, price, age)
+    if photo:
+        variant = variant_for(PHOTO_USES.get(photo, 0))
+        PHOTO_USES[photo] = PHOTO_USES.get(photo, 0) + 1
+        PHOTOS.append((item_id, photo, variant))
+        url, thumb = item_urls(item_id)
+        emit("INSERT INTO item_images (item_id, image_url, thumbnail_url, is_primary, sort_order, created_at) VALUES "
+             f"({item_id}, {q(url)}, {q(thumb)}, 1, 0, {ago(age)});")
     return item_id
 
 
@@ -593,5 +608,8 @@ print("START TRANSACTION;")
 for line in OUT:
     print(line)
 print("COMMIT;")
+with open(Path(__file__).resolve().parent / "demo_photos.csv", "w", encoding="utf-8", newline="\n") as manifest:
+    manifest.write("item_id,photo,variant\n")
+    manifest.writelines(f"{i},{p},{v}\n" for i, p, v in PHOTOS)
 print(f"-- users {len(PEOPLE)}, items {len(ITEMS)}, deals {len(DEALS)}, payments {pay_id - 30000}, reviews {review_id - 60000}, "
       f"disputes {dispute_id - 40000}, problem reports {ticket_id - 50000}, chats {conv_id - 80000}")

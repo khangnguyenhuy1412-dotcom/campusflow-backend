@@ -10,3 +10,5 @@ fi
 python generate_demo.py > seed_demo.sql
 docker exec -i campusflow-mysql sh -c 'mysql --default-character-set=utf8mb4 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < seed_demo.sql 2>&1 | grep -v "Using a password" || true
 tail -1 seed_demo.sql
+# Ảnh tin đăng: cần nhánh ảnh mẫu (git fetch origin); thiếu nhánh thì tin vẫn nạp, chỉ chưa có ảnh
+python prepare_photos.py ../../uploads demo_photos.csv || echo "Chưa gắn được ảnh: chạy git fetch origin rồi chạy lại prepare_photos.py" >&2

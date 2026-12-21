@@ -54,6 +54,7 @@ replay_pid*.log
 
 # Generated demo seed (regenerate with scripts/demo/generate_demo.py)
 scripts/demo/seed_demo.sql
+scripts/demo/demo_photos.csv
 
 ### Terraform (state and variables describe the live server: keep them local) ###
 infra/.terraform/
