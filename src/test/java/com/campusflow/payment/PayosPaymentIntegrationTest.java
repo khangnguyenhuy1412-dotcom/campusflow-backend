@@ -457,7 +457,10 @@ class PayosPaymentIntegrationTest extends IntegrationTest {
         assertThat(available(deal.buyer())).isZero();
 
         // The admin sees the fresh account as a risk flag, takes it up and records the bank reference
-        assertThat(withdrawalFor(admin, id).path("riskFlags").toString()).contains("BANK_ACCOUNT_CHANGED_RECENTLY");
+        JsonNode queued = withdrawalFor(admin, id);
+        assertThat(queued.path("riskFlags").toString()).contains("BANK_ACCOUNT_CHANGED_RECENTLY");
+        // A valid account is not reported as a reason to refuse (the web app then only offers "reject")
+        assertThat(queued.path("blockedReason").isNull()).isTrue();
         decide(admin, id, "COMPLETED", "FT-REFUND-1").andExpect(status().isConflict()); // must be taken up first
         decide(admin, id, "PROCESSING", null).andExpect(status().isOk());
         // Once taken up, the owner can no longer cancel

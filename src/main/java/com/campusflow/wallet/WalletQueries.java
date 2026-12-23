@@ -149,7 +149,8 @@ public class WalletQueries {
         }
         String blocked = user == null ? "Người dùng không còn tồn tại."
                 : !user.isActive() ? "Tài khoản đang bị khóa."
-                : account.map(found -> wallet.accountProblem(user, found, now)).orElse("Người dùng đã xóa tài khoản nhận tiền.");
+                : account.isEmpty() ? "Người dùng đã xóa tài khoản nhận tiền."
+                : wallet.accountProblem(user, account.get(), now);
         return new Withdrawal(row.id(), row.userId(), row.name(), row.email(), row.amount(), row.destination(), row.status(),
                 row.operatorId(), row.reference(), row.note(), row.createdAt(), row.updatedAt(), flags, blocked);
     }
