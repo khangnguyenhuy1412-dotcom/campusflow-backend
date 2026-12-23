@@ -85,7 +85,7 @@ class DisputeIntegrationTest extends IntegrationTest {
         mockMvc.perform(as(deal.buyer(), withJson(post("/api/exchange-requests/{id}/dispute", deal.requestId()),
                         Map.of("reason", "COUNTERFEIT", "description", "Tai nghe là hàng nhái, không kết nối được"))))
                 .andExpect(status().isConflict());
-        openLegacyComplaint(deal.requestId(), "COUNTERFEIT", "Tai nghe là hàng nhái, không kết nối được");
+        long disputeId = openLegacyComplaint(deal.requestId(), "COUNTERFEIT", "Tai nghe là hàng nhái, không kết nối được");
         mockMvc.perform(upload(deal.buyer(), "/api/exchange-requests/{id}/evidence", deal.requestId(), mp4Bytes(2), "Video mở hộp"))
                 .andExpect(status().isCreated());
         mockMvc.perform(as(deal.buyer(), get("/api/exchange-requests/{id}/dispute", deal.requestId())))
@@ -99,8 +99,11 @@ class DisputeIntegrationTest extends IntegrationTest {
                         Map.of("response", "Trả lời lần hai"))))
                 .andExpect(status().isConflict());
 
-        long disputeId = read(mockMvc.perform(as(moderator, get("/api/moderation/disputes").param("status", "OPEN"))))
-                .path("content").get(0).path("id").asLong();
+        // Other tests share the database, so look for this complaint rather than taking the first open one
+        JsonNode open = read(mockMvc.perform(as(moderator, get("/api/moderation/disputes").param("status", "OPEN"))));
+        java.util.List<Long> openIds = new java.util.ArrayList<>();
+        open.path("content").forEach(entry -> openIds.add(entry.path("id").asLong()));
+        assertThat(openIds).contains(disputeId);
         JsonNode detail = read(mockMvc.perform(as(moderator, get("/api/moderation/disputes/{id}", disputeId))));
         assertThat(detail.path("evidence")).hasSize(2);
         // The packing video predates the complaint
