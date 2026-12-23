@@ -12,7 +12,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Change, forgot and reset password. Any password change logs out all other sessions. */
+/**
+ * Change, forgot and reset password. Any password change logs out all other
+ * sessions.
+ */
 @Service
 @RequiredArgsConstructor
 public class PasswordService {
@@ -39,7 +42,8 @@ public class PasswordService {
     }
 
     /**
-     * The code was emailed to the user, so using it also proves they own the email address;
+     * The code was emailed to the user, so using it also proves they own the email
+     * address;
      * an unverified account becomes verified.
      */
     @Transactional(noRollbackFor = ApiException.class)
@@ -51,7 +55,8 @@ public class PasswordService {
 
     private void setPassword(User user, String rawPassword) {
         user.setPassword(passwordEncoder.encode(rawPassword));
-        // Sign out everywhere: a stolen refresh token stops working after a password change
+        // Sign out everywhere: a stolen refresh token stops working after a password
+        // change
         refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 }
