@@ -144,12 +144,15 @@ public class MeetupService {
         return MeetupResponse.from(meetup, false);
     }
 
-    /** Every 5 minutes: remind both sides of confirmed meetups starting within the reminder window. */
+    /**
+     * Every 5 minutes: remind both sides of confirmed meetups starting within the reminder window.
+     * Returns nothing: ShedLock refuses to lock a method with a primitive result, and the job then never runs.
+     */
     @Scheduled(fixedDelayString = "${app.meetups.reminder-check-every}", initialDelayString = "${app.meetups.reminder-check-every}")
     @SchedulerLock(name = "meetup-reminders", lockAtMostFor = "PT5M", lockAtLeastFor = "PT1M")
     @Transactional
-    public int sendDueReminders() {
-        return sendDueReminders(Instant.now());
+    public void sendDueReminders() {
+        sendDueReminders(Instant.now());
     }
 
     @Transactional
